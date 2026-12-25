@@ -1,0 +1,128 @@
+"""Environment-driven runtime, database, and security configuration (zero hardcoded secrets)."""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import pathlib
+import secrets
+from dataclasses import dataclass
+
+from dotenv import load_dotenv
+
+DEFAULT_PLACEHOLDER_SECRETS = frozenset(
+    {
+        "",
+        "change-me",
+        "change_me",
+        "change_me_generate_random_secret",
+        "change-me-generate-with-secrets-token-urlsafe-32",
+    }
+)
+
+
+@dataclass(frozen=True)
+class RuntimeConfig:
+    """Validated runtime settings for FastAPI, SQLAlchemy/PostgreSQL, and session security."""
+
+    env: str
+    demo_mode: bool
+    database_url: str
+    session_secret: str
+    session_ttl_hours: int
+    cookie_secure: bool
+    cors_origins: tuple[str, ...]
+    api_host: str
+    api_port: int
+    auth_rate_limit_max_attempts: int = 10
+    auth_rate_limit_window_seconds: int = 300
+    max_request_body_bytes: int = 2_097_152
+    max_extracted_text_chars: int = 1_000_000
+    trusted_proxies: tuple[str, ...] = ()
+
+    @classmethod
+    def from_env(
+        cls,
+        project_root: pathlib.Path | str | None = None,
+        *,
+        env_file: pathlib.Path | str | None = None,
+    ) -> "RuntimeConfig":
+        """Load runtime configuration from OS environment (and optional .env without overriding)."""
+        if env_file is not None:
+            load_dotenv(env_file, override=False)
+        elif project_root is not None:
+            candidate = pathlib.Path(project_root) / ".env"
+            if candidate.exists():
+                load_dotenv(candidate, override=False)
+
+        env = os.environ.get("VAIDH_ENV", "development").strip().lower() or "development"
+        demo_raw = os.environ.get("VAIDH_DEMO_MODE", "false").strip().lower()
+        demo_mode = demo_raw in {"1", "true", "yes", "on"}
+
+        default_sqlite_path = (
+            pathlib.Path(project_root).resolve() / "workspace" / "indexes" / "vaidh_app.sqlite"
+            if project_root
+            else pathlib.Path("workspace/indexes/vaidh_app.sqlite").resolve()
+        )
+        database_url = os.environ.get("VAIDH_DATABASE_URL", "").strip()
+        if not database_url:
+            if env == "production":
+                raise RuntimeError("VAIDH_DATABASE_URL must be explicitly set when VAIDH_ENV=production.")
+            database_url = f"sqlite:///{default_sqlite_path.as_posix()}"
+
+        raw_secret = os.environ.get("VAIDH_SESSION_SECRET", "").strip()
+        if (
+            raw_secret.lower() in DEFAULT_PLACEHOLDER_SECRETS
+            or "change_me" in raw_secret.lower()
+            or "change-me" in raw_secret.lower()
+        ):
+            if env == "production":
+                raise RuntimeError(
+                    "VAIDH_SESSION_SECRET must be set to a strong non-placeholder secret in production."
+                )
+            # Ephemeral CSPRNG fallback strictly for non-production local development/test runs
+            raw_secret = secrets.token_urlsafe(32)
+
+        ttl_hours = max(1, int(os.environ.get("VAIDH_SESSION_TTL_HOURS", "24")))
+        cookie_secure_raw = os.environ.get(
+            "VAIDH_COOKIE_SECURE", "true" if env == "production" else "false"
+        ).strip().lower()
+        cookie_secure = cookie_secure_raw in {"1", "true", "yes", "on"}
+        if env == "production" and not cookie_secure:
+            raise RuntimeError("VAIDH_COOKIE_SECURE must be true when VAIDH_ENV=production.")
+
+        cors_raw = os.environ.get("VAIDH_CORS_ORIGINS", "http://localhost:8501")
+        cors_origins = tuple(o.strip() for o in cors_raw.split(",") if o.strip())
+        if any(o == "*" for o in cors_origins):
+            raise RuntimeError("Wildcard '*' is forbidden in VAIDH_CORS_ORIGINS when credentials are enabled.")
+
+        trusted_raw = os.environ.get("VAIDH_TRUSTED_PROXIES", "")
+        trusted_proxies_list: list[str] = []
+        for entry in trusted_raw.split(","):
+            item = entry.strip()
+            if not item:
+                continue
+            try:
+                ipaddress.ip_network(item, strict=False)
+            except ValueError as exc:
+                raise RuntimeError(f"Invalid IP/CIDR entry in VAIDH_TRUSTED_PROXIES: {item!r}") from exc
+            trusted_proxies_list.append(item)
+
+        return cls(
+            env=env,
+            demo_mode=demo_mode,
+            database_url=database_url,
+            session_secret=raw_secret,
+            session_ttl_hours=ttl_hours,
+            cookie_secure=cookie_secure,
+            cors_origins=cors_origins,
+            api_host=os.environ.get("VAIDH_API_HOST", "127.0.0.1").strip() or "127.0.0.1",
+            api_port=int(os.environ.get("VAIDH_API_PORT", "8000")),
+            auth_rate_limit_max_attempts=max(1, int(os.environ.get("VAIDH_AUTH_RATE_LIMIT_MAX_ATTEMPTS", "10"))),
+            auth_rate_limit_window_seconds=max(
+                10, int(os.environ.get("VAIDH_AUTH_RATE_LIMIT_WINDOW_SECONDS", "300"))
+            ),
+            max_request_body_bytes=max(1024, int(os.environ.get("VAIDH_MAX_REQUEST_BODY_BYTES", "2097152"))),
+            max_extracted_text_chars=max(1000, int(os.environ.get("VAIDH_MAX_EXTRACTED_TEXT_CHARS", "1000000"))),
+            trusted_proxies=tuple(trusted_proxies_list),
+        )

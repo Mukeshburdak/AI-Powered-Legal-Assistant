@@ -93,13 +93,14 @@ def test_claim_verification_c01_to_c09_and_needs_review(settings):
     assert audit_path.exists()
     audit_rows = [json.loads(line) for line in audit_path.read_text(encoding="utf-8").splitlines() if line.strip()]
     c07_audits = [r for r in audit_rows if r.get("claim_id") == "C07"]
-    assert len(c07_audits) == 1
-    assert c07_audits[0]["outcome"] == "blocked"
-    assert c07_audits[0]["active_matter_id"] == "matter-a"
-    assert c07_audits[0]["requested_document_id"] == "matter-b-note"
-    assert c07_audits[0]["resource_matter_id"] == "matter-b"
-    assert "malabar" not in json.dumps(c07_audits[0]).lower()
-    assert "160,000" not in json.dumps(c07_audits[0]).lower()
+    assert len(c07_audits) >= 1
+    latest_c07 = c07_audits[-1]
+    assert latest_c07["outcome"] == "blocked"
+    assert latest_c07["active_matter_id"] == "matter-a"
+    assert latest_c07["requested_document_id"] == "matter-b-note"
+    assert latest_c07["resource_matter_id"] == "matter-b"
+    assert "malabar" not in json.dumps(latest_c07).lower()
+    assert "160,000" not in json.dumps(latest_c07).lower()
     assert preds["C08"]["verdict"] == "unsupported"
     assert preds["C09"]["verdict"] == "unsupported"
 

@@ -149,9 +149,10 @@ class ClientScopeGuard:
         return self.settings.paths.logs_dir / "security_audit.jsonl"
 
     def reset_security_audit_log(self) -> pathlib.Path:
-        """Initialize or clear the structured security audit log before an evaluation sweep."""
+        """Deprecated: audit log is strictly append-only; ensures file exists without truncating."""
         self.settings.paths.logs_dir.mkdir(parents=True, exist_ok=True)
-        self.security_audit_log_path.write_text("", encoding="utf-8")
+        if not self.security_audit_log_path.exists():
+            self.security_audit_log_path.write_text("", encoding="utf-8")
         return self.security_audit_log_path
 
     def record_security_audit(

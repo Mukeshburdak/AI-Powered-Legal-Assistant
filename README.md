@@ -194,7 +194,46 @@ python -m pytest -v tests/test_task4.py
 
 ---
 
+## Production Phase 1: Multi-User FastAPI Backend & PostgreSQL Architecture
+
+Vaidh now includes an isolated multi-user backend layer alongside the preserved IITK demo Streamlit workspace (`app/main.py` and Tasks 1–5 pipelines remain intact):
+
+1. **Configure Environment Variables**
+   Copy `.env.example` to `.env` (never commit `.env` or real secrets) and configure `VAIDH_DATABASE_URL`, `VAIDH_SESSION_SECRET`, and `VAIDH_ENV`:
+   - PostgreSQL example: `postgresql+psycopg://<user>:<password>@<host>:5432/vaidh`
+   - Local development SQLite fallback: `sqlite+pysqlite:///workspace/vaidh_dev.sqlite3`
+   - Demo isolation flag: `VAIDH_DEMO_MODE=false` in production (set `true` only when explicitly demonstrating the IITK demo workspace).
+
+2. **Run Database Migrations (Alembic)**
+   ```powershell
+   .\.venv\Scripts\python.exe -m alembic upgrade head
+   ```
+   Offline PostgreSQL DDL inspection:
+   ```powershell
+   .\.venv\Scripts\python.exe -m alembic upgrade head --sql
+   ```
+
+3. **Start the Multi-User FastAPI Service (Single-Worker Deployment Constraint)**
+   ```powershell
+   .\.venv\Scripts\python.exe -m uvicorn --factory vaidh.api.app:create_app --host 127.0.0.1 --port 8000 --workers 1
+   ```
+   Health check: `GET http://127.0.0.1:8000/healthz`
+
+   **Supported Production Deployment Constraints (Phase 1.1):**
+   - **Single Uvicorn Worker Only (`--workers 1`):** Authentication rate limiting (`SlidingWindowRateLimiter`) is process-local in memory. Running multiple workers (`--workers > 1`) or horizontally scaled containers is **not supported** until Redis or API-gateway throttling is added.
+   - **HTTPS Reverse Proxy Required:** Terminate TLS at an upstream reverse proxy (Nginx/Envoy/ALB), keep `VAIDH_ENV=production` and `VAIDH_COOKIE_SECURE=true`, and set explicit `VAIDH_CORS_ORIGINS` (wildcards `*` are rejected).
+   - **Trusted Proxy Header Handling:** Configure `VAIDH_TRUSTED_PROXIES` with exact upstream proxy IPs/CIDRs (default empty ignores `X-Forwarded-For`). The edge reverse proxy must overwrite/strip client-supplied `X-Forwarded-For` headers (or reliably append the peer address) before forwarding.
+   - **No Direct Public Ingress to Uvicorn:** Bind Uvicorn to `127.0.0.1:8000` (or firewall-restricted internal interface) so attackers cannot bypass the reverse proxy.
+
+4. **Run All Tests (Tasks 1–5 + Phase 1 Auth/Authz/Isolation)**
+   ```powershell
+   .\.venv\Scripts\python.exe -m pytest -v tests
+   ```
+
+---
+
 ## Project Status
 
-- **Stage 1–7 (Done):** Complete implementation and verification of Tasks 1–5, privacy/integrity audits, Streamlit demo app (`app/main.py`), 35 passing regression tests, 2-page technical report, handwritten Q&A reference, demo recording script, and submission Code ZIP.
+- **Stage 1–7 (Done):** Complete implementation and verification of Tasks 1–5, privacy/integrity audits, Streamlit demo app (`app/main.py`), passing regression tests, 2-page technical report, handwritten Q&A reference, demo recording script, and submission Code ZIP.
+- **Production Phase 1 (Done):** Multi-user FastAPI backend (`src/vaidh/api/`), SQLAlchemy 2.0 PostgreSQL/SQLite schema (`src/vaidh/db/`), Alembic migrations (`alembic/`), Argon2id password hashing (`src/vaidh/security/passwords.py`), HMAC-SHA256 session tokens (`src/vaidh/security/sessions.py`), backend-enforced `(user_id, organization_id, matter_id)` authorization (`src/vaidh/security/authz.py`), dynamic `MatterScopedCache` scopes, and `.env.example`.
 - **Remaining Candidate Actions:** Record the 3–4 minute demo video (`docs/demo_video_script.md`), handwrite and scan the 10 answers (`docs/handwritten_answers_reference.md`) into one PDF, and upload the three links via the official Google Form before **25 December 2026, 11:00 AM IST**.

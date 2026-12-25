@@ -331,7 +331,7 @@ class ClaimVerifier:
 def evaluate_claim_checks(settings: VaidhSettings) -> dict[str, Any]:
     """Run C01-C09 without reading reference_status during prediction, then score."""
     verifier = ClaimVerifier(settings)
-    audit_log_path = verifier.guard.reset_security_audit_log()
+    audit_log_path = verifier.guard.security_audit_log_path
     rows = [
         json.loads(line)
         for line in settings.paths.claim_checks_path.open("r", encoding="utf-8")

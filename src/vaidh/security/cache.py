@@ -6,12 +6,21 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 from vaidh.security.isolation import AccessDecision, ClientIsolationError, ClientScopeGuard
 
-VALID_CACHE_SCOPES = frozenset({"matter-a", "matter-b", "public_shared"})
+VALID_SCOPE_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{1,127}$")
+VALID_CACHE_SCOPES = frozenset({"matter-a", "matter-b", "public_shared"})  # legacy export
+
+
+def validate_cache_scope(matter_id: str) -> str:
+    """Validate dynamic matter_id or public_shared scope safely without path traversal."""
+    if not matter_id or not VALID_SCOPE_PATTERN.fullmatch(matter_id):
+        raise ValueError(f"Unsupported or unsafe cache matter scope: {matter_id!r}")
+    return matter_id
 
 
 def compute_stable_hash(payload: Any) -> str:
@@ -28,9 +37,8 @@ class MatterScopedCache:
         self.guard = guard
 
     def _scope_dir(self, matter_id: str) -> pathlib.Path:
-        if matter_id not in VALID_CACHE_SCOPES:
-            raise ValueError(f"Unsupported cache matter scope: {matter_id}")
-        return self.cache_root / matter_id
+        safe_scope = validate_cache_scope(matter_id)
+        return self.cache_root / safe_scope
 
     @staticmethod
     def build_key(

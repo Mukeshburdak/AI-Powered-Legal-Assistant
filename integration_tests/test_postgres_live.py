@@ -1,0 +1,442 @@
+"""SEC-10/SEC-11 Live PostgreSQL integration & concurrency suite (VAIDH_TEST_POSTGRES_URL)."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import pathlib
+import sys
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError, IntegrityError
+
+REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from vaidh.api.app import create_app
+from vaidh.config.runtime import RuntimeConfig
+from vaidh.db.session import create_db_engine, run_migrations
+
+
+def _require_postgres_url() -> str:
+    url = os.environ.get("VAIDH_TEST_POSTGRES_URL", "").strip()
+    if not url or not url.startswith("postgresql"):
+        pytest.fail(
+            "VAIDH_TEST_POSTGRES_URL must point to a live PostgreSQL database "
+            "(e.g. postgresql+psycopg://vaidh:vaidh@localhost:5432/vaidh_test)."
+        )
+    return url
+
+
+def _cleanup_postgres_entities(
+    engine,
+    *,
+    org_ids: list[str],
+    user_ids: list[str] | None = None,
+) -> None:
+    """Safely remove only test-created entities (never touches unrelated rows or append-only audit logs)."""
+    with engine.begin() as conn:
+        for oid in org_ids:
+            conn.execute(text("UPDATE documents SET active_version_id = NULL WHERE organization_id = :id"), {"id": oid})
+            conn.execute(text("DELETE FROM organizations WHERE id = :id"), {"id": oid})
+        for uid in user_ids or []:
+            conn.execute(text("DELETE FROM users WHERE id = :id"), {"id": uid})
+
+
+def test_sec10_live_postgres_migrations_triggers_citations_and_concurrency() -> None:
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret=f"pg-live-integration-test-secret-{run_id}-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+    )
+
+    run_migrations(pg_url, project_root=REPO_ROOT)
+    app = create_app(runtime_config=rt, auto_migrate=False)
+    created_org_ids: list[str] = []
+    created_user_ids: list[str] = []
+
+    try:
+        with TestClient(app) as client:
+            # Verify real PostgreSQL dialect (never SQLite fallback)
+            with app.state.session_factory() as db:
+                assert db.bind is not None and db.bind.dialect.name == "postgresql"
+
+            reg_a = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg.owner.a.{run_id}@lex.example",
+                    "full_name": "PG Owner A",
+                    "password": "PostgresStrongPassword!1",
+                    "organization_name": f"PG Law Firm A {run_id}",
+                },
+            )
+            assert reg_a.status_code == 201, reg_a.text
+            created_user_ids.append(reg_a.json()["user"]["id"])
+            org_a = reg_a.json()["organizations"][0]["id"]
+            created_org_ids.append(org_a)
+            hdr_a = {"Authorization": f"Bearer {reg_a.json()['access_token']}"}
+
+            reg_b = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg.owner.b.{run_id}@lex.example",
+                    "full_name": "PG Owner B",
+                    "password": "PostgresStrongPassword!2",
+                    "organization_name": f"PG Law Firm B {run_id}",
+                },
+            )
+            assert reg_b.status_code == 201, reg_b.text
+            created_user_ids.append(reg_b.json()["user"]["id"])
+            org_b = reg_b.json()["organizations"][0]["id"]
+            created_org_ids.append(org_b)
+            hdr_b = {"Authorization": f"Bearer {reg_b.json()['access_token']}"}
+
+            matter_a = client.post(
+                "/api/v1/matters",
+                headers=hdr_a,
+                json={"organization_id": org_a, "matter_code": f"pg-ma-{run_id}", "title": "PG Matter A"},
+            )
+            assert matter_a.status_code == 201
+            m_a_id = matter_a.json()["id"]
+
+            matter_b = client.post(
+                "/api/v1/matters",
+                headers=hdr_b,
+                json={"organization_id": org_b, "matter_code": f"pg-mb-{run_id}", "title": "PG Matter B"},
+            )
+            assert matter_b.status_code == 201
+            m_b_id = matter_b.json()["id"]
+
+            txt_a = "Payment date 28 March 2026 under Supply Clause."
+            v1 = client.post(
+                f"/api/v1/matters/{m_a_id}/documents/versions",
+                headers=hdr_a,
+                json={
+                    "document_key": f"pg-doc-{run_id}",
+                    "title": "PG Doc A",
+                    "version_label": "v1",
+                    "filename": "pg_v1.pdf",
+                    "storage_uri": f"vault://pg-ma-{run_id}/pg_v1.pdf",
+                    "sha256": hashlib.sha256(txt_a.encode()).hexdigest(),
+                    "extracted_text": txt_a,
+                    "make_active": True,
+                },
+            )
+            assert v1.status_code == 201
+            doc_id = v1.json()["document_id"]
+            v1_id = v1.json()["id"]
+
+            v2 = client.post(
+                f"/api/v1/matters/{m_a_id}/documents/versions",
+                headers=hdr_a,
+                json={
+                    "document_key": f"pg-doc-{run_id}",
+                    "title": "PG Doc A",
+                    "version_label": "v2",
+                    "filename": "pg_v2.pdf",
+                    "storage_uri": f"vault://pg-ma-{run_id}/pg_v2.pdf",
+                    "sha256": hashlib.sha256(b"v2-text-pg").hexdigest(),
+                    "extracted_text": "Payment date 30 March 2026 under Supply Clause.",
+                    "make_active": True,
+                },
+            )
+            assert v2.status_code == 201
+            v2_id = v2.json()["id"]
+
+            v_b = client.post(
+                f"/api/v1/matters/{m_b_id}/documents/versions",
+                headers=hdr_b,
+                json={
+                    "document_key": f"pg-doc-b-{run_id}",
+                    "title": "PG Doc B",
+                    "version_label": "v1",
+                    "filename": "pg_b_v1.pdf",
+                    "storage_uri": f"vault://pg-mb-{run_id}/pg_b_v1.pdf",
+                    "sha256": hashlib.sha256(b"b-text-pg").hexdigest(),
+                    "extracted_text": "Confidential Matter B agreed milestone text.",
+                    "make_active": True,
+                },
+            )
+            assert v_b.status_code == 201
+
+            # 1. Scoped citation uniqueness & recovery after conflict (API + direct PostgreSQL constraint)
+            shared_key = f"cit-shared-{run_id}"
+            cit_a = client.post(
+                f"/api/v1/matters/{m_a_id}/citations",
+                headers=hdr_a,
+                json={
+                    "citation_key": shared_key,
+                    "document_id": doc_id,
+                    "document_version_id": v1_id,
+                    "page": 1,
+                    "offset_start": 0,
+                    "offset_end": 12,
+                },
+            )
+            cit_b = client.post(
+                f"/api/v1/matters/{m_b_id}/citations",
+                headers=hdr_b,
+                json={
+                    "citation_key": shared_key,
+                    "document_id": v_b.json()["document_id"],
+                    "document_version_id": v_b.json()["id"],
+                    "page": 1,
+                    "offset_start": 0,
+                    "offset_end": 12,
+                },
+            )
+            assert cit_a.status_code == 201
+            assert cit_b.status_code == 201
+
+            dup_cit_api = client.post(
+                f"/api/v1/matters/{m_a_id}/citations",
+                headers=hdr_a,
+                json={
+                    "citation_key": shared_key,
+                    "document_id": doc_id,
+                    "document_version_id": v1_id,
+                    "page": 1,
+                    "offset_start": 0,
+                    "offset_end": 12,
+                },
+            )
+            assert dup_cit_api.status_code == 409
+
+            # API session remains healthy after conflict
+            recovery_cit = client.post(
+                f"/api/v1/matters/{m_a_id}/citations",
+                headers=hdr_a,
+                json={
+                    "citation_key": f"cit-ok-{run_id}",
+                    "document_id": doc_id,
+                    "document_version_id": v1_id,
+                    "page": 1,
+                    "offset_start": 13,
+                    "offset_end": 26,
+                },
+            )
+            assert recovery_cit.status_code == 201
+
+            # Direct SQL verification of uq_citation_matter_key & uq_doc_version_single_active
+            with app.state.session_factory() as db:
+                with pytest.raises(IntegrityError):
+                    db.execute(
+                        text(
+                            "INSERT INTO citations "
+                            "(id, citation_key, organization_id, matter_id, document_id, document_version_id, page, offset_start, offset_end, quoted_text, created_at) "
+                            "VALUES (:id, :ck, :org, :mat, :doc, :ver, 1, 0, 5, 'Payme', NOW())"
+                        ),
+                        {
+                            "id": f"dup-cit-{run_id}",
+                            "ck": shared_key,
+                            "org": org_a,
+                            "mat": m_a_id,
+                            "doc": doc_id,
+                            "ver": v1_id,
+                        },
+                    )
+                    db.commit()
+                db.rollback()
+                assert db.execute(text("SELECT 1")).scalar_one() == 1
+
+                # uq_doc_version_single_active rejects second is_active=TRUE row for same document
+                with pytest.raises(IntegrityError):
+                    db.execute(
+                        text(
+                            "INSERT INTO document_versions "
+                            "(id, document_id, organization_id, matter_id, version_label, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                            "VALUES (:id, :doc, :org, :mat, 'v-dup-active', 'dup.pdf', :uri, :sha, TRUE, '{}'::json, NOW())"
+                        ),
+                        {
+                            "id": f"dup-act-{run_id}",
+                            "doc": doc_id,
+                            "org": org_a,
+                            "mat": m_a_id,
+                            "uri": f"vault://pg-ma-{run_id}/dup.pdf",
+                            "sha": hashlib.sha256(b"dup").hexdigest(),
+                        },
+                    )
+                    db.commit()
+                db.rollback()
+                active_cnt = db.execute(
+                    text("SELECT COUNT(*) FROM document_versions WHERE document_id = :doc AND is_active IS TRUE"),
+                    {"doc": doc_id},
+                ).scalar_one()
+                assert active_cnt == 1
+
+            # 2. Concurrent /activate race against PostgreSQL FOR UPDATE + partial unique index
+            barrier = threading.Barrier(4)
+
+            def _activate(vid: str) -> int:
+                barrier.wait(timeout=10)
+                return client.post(
+                    f"/api/v1/matters/{m_a_id}/documents/{doc_id}/versions/{vid}/activate",
+                    headers=hdr_a,
+                ).status_code
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                statuses = list(pool.map(_activate, [v1_id, v2_id, v1_id, v2_id]))
+            assert all(s in (200, 409) for s in statuses)
+            assert any(s == 200 for s in statuses)
+
+            versions = client.get(f"/api/v1/matters/{m_a_id}/documents/{doc_id}/versions", headers=hdr_a).json()
+            assert len([v for v in versions if v["is_active"]]) == 1
+
+            # 3. PostgreSQL PL/pgSQL trigger blocks UPDATE & DELETE on security_audit_events
+            with app.state.session_factory() as db:
+                row_id = db.execute(
+                    text("SELECT id FROM security_audit_events WHERE organization_id = :org LIMIT 1"),
+                    {"org": org_a},
+                ).scalar_one()
+                with pytest.raises(DBAPIError, match="append-only"):
+                    db.execute(
+                        text("UPDATE security_audit_events SET reason = 'tampered' WHERE id = :id"),
+                        {"id": row_id},
+                    )
+                db.rollback()
+                with pytest.raises(DBAPIError, match="append-only"):
+                    db.execute(text("DELETE FROM security_audit_events WHERE id = :id"), {"id": row_id})
+                db.rollback()
+    finally:
+        try:
+            _cleanup_postgres_entities(app.state.db_engine, org_ids=created_org_ids, user_ids=created_user_ids)
+        finally:
+            app.state.db_engine.dispose()
+
+
+def test_sec11_postgres_active_version_ownership_integrity() -> None:
+    """Verify PostgreSQL 15+ composite scoped FK enforces document/matter/org match directly in SQL."""
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    run_migrations(pg_url, project_root=REPO_ROOT)
+    engine = create_db_engine(pg_url)
+
+    org1 = f"pg-org1-{run_id}"
+    org2 = f"pg-org2-{run_id}"
+    mat1a = f"pg-mat1a-{run_id}"
+    mat1b = f"pg-mat1b-{run_id}"
+    mat2 = f"pg-mat2-{run_id}"
+    doc1 = f"pg-doc1-{run_id}"
+    doc2 = f"pg-doc2-{run_id}"
+    doc_m1b = f"pg-docm1b-{run_id}"
+    doc_org2 = f"pg-docorg2-{run_id}"
+    ver_doc1 = f"pg-ver-doc1-{run_id}"
+    ver_doc2 = f"pg-ver-doc2-{run_id}"
+    ver_mat1b = f"pg-ver-mat1b-{run_id}"
+    ver_org2 = f"pg-ver-org2-{run_id}"
+
+    try:
+        with engine.begin() as conn:
+            assert conn.dialect.name == "postgresql"
+            conn.execute(
+                text("INSERT INTO organizations (id, slug, name, is_demo, created_at) VALUES (:id, :s, :n, FALSE, NOW())"),
+                [
+                    {"id": org1, "s": org1, "n": f"PG Org 1 {run_id}"},
+                    {"id": org2, "s": org2, "n": f"PG Org 2 {run_id}"},
+                ],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO matters (id, organization_id, matter_code, title, status, is_demo, created_at, updated_at) "
+                    "VALUES (:id, :org, :code, :t, 'active', FALSE, NOW(), NOW())"
+                ),
+                [
+                    {"id": mat1a, "org": org1, "code": f"pm1a-{run_id}", "t": "PM1A"},
+                    {"id": mat1b, "org": org1, "code": f"pm1b-{run_id}", "t": "PM1B"},
+                    {"id": mat2, "org": org2, "code": f"pm2-{run_id}", "t": "PM2"},
+                ],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO documents (id, organization_id, matter_id, document_key, title, document_type, active_version_id, created_at, updated_at) "
+                    "VALUES (:id, :org, :mat, :k, :t, 'brief', NULL, NOW(), NOW())"
+                ),
+                [
+                    {"id": doc1, "org": org1, "mat": mat1a, "k": f"pd1-{run_id}", "t": "PD1"},
+                    {"id": doc2, "org": org1, "mat": mat1a, "k": f"pd2-{run_id}", "t": "PD2"},
+                    {"id": doc_m1b, "org": org1, "mat": mat1b, "k": f"pdm1b-{run_id}", "t": "PDM1B"},
+                    {"id": doc_org2, "org": org2, "mat": mat2, "k": f"pdorg2-{run_id}", "t": "PDORG2"},
+                ],
+            )
+            sha = "b" * 64
+            conn.execute(
+                text(
+                    "INSERT INTO document_versions "
+                    "(id, document_id, organization_id, matter_id, version_label, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                    "VALUES (:id, :doc, :org, :mat, 'v1', 'f.pdf', 'vault://pg/f.pdf', :sha, TRUE, '{}'::json, NOW())"
+                ),
+                [
+                    {"id": ver_doc1, "doc": doc1, "org": org1, "mat": mat1a, "sha": sha},
+                    {"id": ver_doc2, "doc": doc2, "org": org1, "mat": mat1a, "sha": sha},
+                    {"id": ver_mat1b, "doc": doc_m1b, "org": org1, "mat": mat1b, "sha": sha},
+                    {"id": ver_org2, "doc": doc_org2, "org": org2, "mat": mat2, "sha": sha},
+                ],
+            )
+            conn.execute(text("UPDATE documents SET active_version_id = :v WHERE id = :d"), {"v": ver_doc1, "d": doc1})
+
+        with engine.connect() as conn:
+            # Direct SQL INSERT with active_version_id from another document/matter/org rejected by composite FK
+            for idx, (bad_ver, tgt_org, tgt_mat) in enumerate(
+                [
+                    (ver_doc2, org1, mat1a),
+                    (ver_mat1b, org1, mat1a),
+                    (ver_org2, org1, mat1a),
+                ]
+            ):
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO documents (id, organization_id, matter_id, document_key, title, document_type, active_version_id, created_at, updated_at) "
+                            "VALUES (:id, :org, :mat, :k, 'Bad Insert', 'brief', :v, NOW(), NOW())"
+                        ),
+                        {"id": f"pg-badins-{idx}-{run_id}", "org": tgt_org, "mat": tgt_mat, "k": f"bad-{idx}-{run_id}", "v": bad_ver},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+            # Cross-doc, cross-matter, cross-org UPDATE rejected by composite FK
+            for bad_ver in (ver_doc2, ver_mat1b, ver_org2):
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text("UPDATE documents SET active_version_id = :v WHERE id = :d"),
+                        {"v": bad_ver, "d": doc1},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+            # Mutating ownership of referenced version rejected
+            with pytest.raises(IntegrityError):
+                conn.execute(
+                    text("UPDATE document_versions SET document_id = :d2 WHERE id = :v1"),
+                    {"d2": doc2, "v1": ver_doc1},
+                )
+                conn.commit()
+            conn.rollback()
+
+            # Deleting referenced version clears active_version_id via PG 15+ ON DELETE SET NULL (active_version_id)
+            conn.execute(text("DELETE FROM document_versions WHERE id = :v1"), {"v1": ver_doc1})
+            conn.commit()
+            after_del = conn.execute(
+                text("SELECT active_version_id FROM documents WHERE id = :d"),
+                {"d": doc1},
+            ).scalar_one()
+            assert after_del is None
+    finally:
+        try:
+            _cleanup_postgres_entities(engine, org_ids=[org1, org2])
+        finally:
+            engine.dispose()
