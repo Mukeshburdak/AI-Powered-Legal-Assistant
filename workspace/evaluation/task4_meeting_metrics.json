@@ -1,0 +1,391 @@
+{
+  "config": {
+    "backbone_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "seed": 42,
+    "epochs": 6,
+    "batch_size": 32,
+    "learning_rate": 5e-05,
+    "weight_decay": 0.01,
+    "max_length": 192,
+    "context_window_before": 2,
+    "context_window_after": 1,
+    "use_class_weights": true
+  },
+  "label_order": [
+    "OTHER",
+    "FACT",
+    "LEGAL_REFERENCE",
+    "LEGAL_INTERPRETATION",
+    "DOCUMENT_STATUS",
+    "ACTION_ITEM",
+    "DECISION",
+    "RECOMMENDATION",
+    "OPEN_QUESTION",
+    "RISK",
+    "SCHEDULED_EVENT",
+    "DEADLINE"
+  ],
+  "splits": {
+    "train_meetings": 80,
+    "train_spans": 3893,
+    "dev_meetings": 10,
+    "dev_spans": 316,
+    "public_eval_meetings": 10,
+    "public_eval_spans": 337
+  },
+  "initial_baseline_explanation": "Pretrained 'sentence-transformers/all-MiniLM-L6-v2' with a newly initialised 12-label linear classification head (seed=42), sharing identical tokenizer, span boundaries, 12-label mapping, and surrounding turn context window.",
+  "training_logs": {
+    "epochs": [
+      {
+        "epoch": 1,
+        "train_loss": 2.278204,
+        "dev_macro_f1": 0.433969,
+        "dev_accuracy": 0.481013
+      },
+      {
+        "epoch": 2,
+        "train_loss": 1.253286,
+        "dev_macro_f1": 0.718579,
+        "dev_accuracy": 0.721519
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.510081,
+        "dev_macro_f1": 0.786234,
+        "dev_accuracy": 0.78481
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.189201,
+        "dev_macro_f1": 0.802589,
+        "dev_accuracy": 0.797468
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.10042,
+        "dev_macro_f1": 0.814007,
+        "dev_accuracy": 0.810127
+      },
+      {
+        "epoch": 6,
+        "train_loss": 0.077597,
+        "dev_macro_f1": 0.809383,
+        "dev_accuracy": 0.806962
+      }
+    ],
+    "best_epoch_selected_on_dev": 5,
+    "best_dev_macro_f1": 0.814007,
+    "train_duration_sec": 2145.985,
+    "process_rss_mib": 687.41
+  },
+  "public_eval_comparison": {
+    "initial_model": {
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\meeting_classifier_initial",
+      "inference_sec": 5.639,
+      "total_spans": 337,
+      "accuracy": 0.106825,
+      "macro_f1": 0.068048,
+      "per_class": [
+        {
+          "label_id": 0,
+          "label_name": "OTHER",
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 34,
+          "predicted_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 34
+        },
+        {
+          "label_id": 1,
+          "label_name": "FACT",
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 41,
+          "predicted_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 41
+        },
+        {
+          "label_id": 2,
+          "label_name": "LEGAL_REFERENCE",
+          "precision": 0.069307,
+          "recall": 0.4375,
+          "f1": 0.119658,
+          "support": 16,
+          "predicted_count": 101,
+          "tp": 7,
+          "fp": 94,
+          "fn": 9
+        },
+        {
+          "label_id": 3,
+          "label_name": "LEGAL_INTERPRETATION",
+          "precision": 0.033333,
+          "recall": 0.076923,
+          "f1": 0.046512,
+          "support": 13,
+          "predicted_count": 30,
+          "tp": 1,
+          "fp": 29,
+          "fn": 12
+        },
+        {
+          "label_id": 4,
+          "label_name": "DOCUMENT_STATUS",
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 16,
+          "predicted_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 16
+        },
+        {
+          "label_id": 5,
+          "label_name": "ACTION_ITEM",
+          "precision": 0.211538,
+          "recall": 0.189655,
+          "f1": 0.2,
+          "support": 58,
+          "predicted_count": 52,
+          "tp": 11,
+          "fp": 41,
+          "fn": 47
+        },
+        {
+          "label_id": 6,
+          "label_name": "DECISION",
+          "precision": 0.133333,
+          "recall": 0.324324,
+          "f1": 0.188976,
+          "support": 37,
+          "predicted_count": 90,
+          "tp": 12,
+          "fp": 78,
+          "fn": 25
+        },
+        {
+          "label_id": 7,
+          "label_name": "RECOMMENDATION",
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 45,
+          "predicted_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 45
+        },
+        {
+          "label_id": 8,
+          "label_name": "OPEN_QUESTION",
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1": 0.0,
+          "support": 24,
+          "predicted_count": 0,
+          "tp": 0,
+          "fp": 0,
+          "fn": 24
+        },
+        {
+          "label_id": 9,
+          "label_name": "RISK",
+          "precision": 0.166667,
+          "recall": 0.071429,
+          "f1": 0.1,
+          "support": 14,
+          "predicted_count": 6,
+          "tp": 1,
+          "fp": 5,
+          "fn": 13
+        },
+        {
+          "label_id": 10,
+          "label_name": "SCHEDULED_EVENT",
+          "precision": 0.054545,
+          "recall": 0.1875,
+          "f1": 0.084507,
+          "support": 16,
+          "predicted_count": 55,
+          "tp": 3,
+          "fp": 52,
+          "fn": 13
+        },
+        {
+          "label_id": 11,
+          "label_name": "DEADLINE",
+          "precision": 0.333333,
+          "recall": 0.043478,
+          "f1": 0.076923,
+          "support": 23,
+          "predicted_count": 3,
+          "tp": 1,
+          "fp": 2,
+          "fn": 22
+        }
+      ]
+    },
+    "finetuned_model": {
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\meeting_classifier_finetuned",
+      "inference_sec": 6.111,
+      "total_spans": 337,
+      "accuracy": 0.777448,
+      "macro_f1": 0.799033,
+      "per_class": [
+        {
+          "label_id": 0,
+          "label_name": "OTHER",
+          "precision": 0.55102,
+          "recall": 0.794118,
+          "f1": 0.650602,
+          "support": 34,
+          "predicted_count": 49,
+          "tp": 27,
+          "fp": 22,
+          "fn": 7
+        },
+        {
+          "label_id": 1,
+          "label_name": "FACT",
+          "precision": 0.62963,
+          "recall": 0.414634,
+          "f1": 0.5,
+          "support": 41,
+          "predicted_count": 27,
+          "tp": 17,
+          "fp": 10,
+          "fn": 24
+        },
+        {
+          "label_id": 2,
+          "label_name": "LEGAL_REFERENCE",
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16,
+          "predicted_count": 16,
+          "tp": 16,
+          "fp": 0,
+          "fn": 0
+        },
+        {
+          "label_id": 3,
+          "label_name": "LEGAL_INTERPRETATION",
+          "precision": 1.0,
+          "recall": 0.923077,
+          "f1": 0.96,
+          "support": 13,
+          "predicted_count": 12,
+          "tp": 12,
+          "fp": 0,
+          "fn": 1
+        },
+        {
+          "label_id": 4,
+          "label_name": "DOCUMENT_STATUS",
+          "precision": 0.37037,
+          "recall": 0.625,
+          "f1": 0.465116,
+          "support": 16,
+          "predicted_count": 27,
+          "tp": 10,
+          "fp": 17,
+          "fn": 6
+        },
+        {
+          "label_id": 5,
+          "label_name": "ACTION_ITEM",
+          "precision": 0.868852,
+          "recall": 0.913793,
+          "f1": 0.890756,
+          "support": 58,
+          "predicted_count": 61,
+          "tp": 53,
+          "fp": 8,
+          "fn": 5
+        },
+        {
+          "label_id": 6,
+          "label_name": "DECISION",
+          "precision": 0.714286,
+          "recall": 0.405405,
+          "f1": 0.517241,
+          "support": 37,
+          "predicted_count": 21,
+          "tp": 15,
+          "fp": 6,
+          "fn": 22
+        },
+        {
+          "label_id": 7,
+          "label_name": "RECOMMENDATION",
+          "precision": 0.902439,
+          "recall": 0.822222,
+          "f1": 0.860465,
+          "support": 45,
+          "predicted_count": 41,
+          "tp": 37,
+          "fp": 4,
+          "fn": 8
+        },
+        {
+          "label_id": 8,
+          "label_name": "OPEN_QUESTION",
+          "precision": 0.92,
+          "recall": 0.958333,
+          "f1": 0.938776,
+          "support": 24,
+          "predicted_count": 25,
+          "tp": 23,
+          "fp": 2,
+          "fn": 1
+        },
+        {
+          "label_id": 9,
+          "label_name": "RISK",
+          "precision": 0.8125,
+          "recall": 0.928571,
+          "f1": 0.866667,
+          "support": 14,
+          "predicted_count": 16,
+          "tp": 13,
+          "fp": 3,
+          "fn": 1
+        },
+        {
+          "label_id": 10,
+          "label_name": "SCHEDULED_EVENT",
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 16,
+          "predicted_count": 16,
+          "tp": 16,
+          "fp": 0,
+          "fn": 0
+        },
+        {
+          "label_id": 11,
+          "label_name": "DEADLINE",
+          "precision": 0.884615,
+          "recall": 1.0,
+          "f1": 0.938776,
+          "support": 23,
+          "predicted_count": 26,
+          "tp": 23,
+          "fp": 3,
+          "fn": 0
+        }
+      ]
+    },
+    "macro_f1_delta": 0.730985
+  },
+  "predictions_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_meeting_public_eval_predictions.jsonl"
+}

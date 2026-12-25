@@ -1,0 +1,318 @@
+{
+  "matter_id": "matter-a",
+  "extraction_mode": "dynamic_runtime_text_parsing_no_reference_hardcoding",
+  "sources_inspected": [
+    "data/matters/matter-a/petition.pdf",
+    "data/matters/matter-a/response_v1.pdf",
+    "data/matters/matter-a/response_v2.pdf"
+  ],
+  "petition_vs_response_v1": [
+    {
+      "field": "payment_status",
+      "comparison_status": "conflicting_assertions_no_court_finding",
+      "court_finding_established": false,
+      "petition": {
+        "value": "partial_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 335,
+        "offset_end": 387,
+        "exact_text": "The petitioner says it has received only INR 80,000."
+      },
+      "response": {
+        "value": "full_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 256,
+        "offset_end": 306,
+        "exact_text": "The respondent says payment was completed in full."
+      }
+    },
+    {
+      "field": "amount_paid",
+      "comparison_status": "conflicting_assertions_no_court_finding",
+      "court_finding_established": false,
+      "petition": {
+        "value": 80000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 335,
+        "offset_end": 387,
+        "exact_text": "The petitioner says it has received only INR 80,000."
+      },
+      "response": {
+        "value": 480000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n28 March 2026."
+      }
+    },
+    {
+      "field": "payment_date",
+      "comparison_status": "one_missing_one_asserted",
+      "court_finding_established": false,
+      "petition": {
+        "value": "missing",
+        "value_status": "missing",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 424,
+        "offset_end": 487,
+        "exact_text": "The\npetition does not state the date of the INR 80,000 receipt."
+      },
+      "response": {
+        "value": "2026-03-28",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n28 March 2026."
+      }
+    }
+  ],
+  "petition_vs_response_v2": [
+    {
+      "field": "payment_status",
+      "comparison_status": "conflicting_assertions_no_court_finding",
+      "court_finding_established": false,
+      "petition": {
+        "value": "partial_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 335,
+        "offset_end": 387,
+        "exact_text": "The petitioner says it has received only INR 80,000."
+      },
+      "response": {
+        "value": "full_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 256,
+        "offset_end": 306,
+        "exact_text": "The respondent says payment was completed in full."
+      }
+    },
+    {
+      "field": "amount_paid",
+      "comparison_status": "conflicting_assertions_no_court_finding",
+      "court_finding_established": false,
+      "petition": {
+        "value": 80000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 335,
+        "offset_end": 387,
+        "exact_text": "The petitioner says it has received only INR 80,000."
+      },
+      "response": {
+        "value": 480000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n30 March 2026."
+      }
+    },
+    {
+      "field": "payment_date",
+      "comparison_status": "one_missing_one_asserted",
+      "court_finding_established": false,
+      "petition": {
+        "value": "missing",
+        "value_status": "missing",
+        "attributed_to": "petitioner",
+        "court_finding_established": false,
+        "document_id": "matter-a-petition",
+        "version_id": "v1",
+        "filename": "petition.pdf",
+        "source_file": "data/matters/matter-a/petition.pdf",
+        "page": 1,
+        "offset_start": 424,
+        "offset_end": 487,
+        "exact_text": "The\npetition does not state the date of the INR 80,000 receipt."
+      },
+      "response": {
+        "value": "2026-03-30",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n30 March 2026."
+      }
+    }
+  ],
+  "response_v1_vs_v2_diff": [
+    {
+      "field": "payment_status",
+      "changed": false,
+      "v1_value": "full_payment_asserted",
+      "v2_value": "full_payment_asserted",
+      "v1_evidence": {
+        "value": "full_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 256,
+        "offset_end": 306,
+        "exact_text": "The respondent says payment was completed in full."
+      },
+      "v2_evidence": {
+        "value": "full_payment_asserted",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 256,
+        "offset_end": 306,
+        "exact_text": "The respondent says payment was completed in full."
+      },
+      "truth_note": "A corrected party response updates the party's asserted date/value; it does not prove that payment occurred."
+    },
+    {
+      "field": "amount_paid",
+      "changed": false,
+      "v1_value": 480000,
+      "v2_value": 480000,
+      "v1_evidence": {
+        "value": 480000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n28 March 2026."
+      },
+      "v2_evidence": {
+        "value": 480000,
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n30 March 2026."
+      },
+      "truth_note": "A corrected party response updates the party's asserted date/value; it does not prove that payment occurred."
+    },
+    {
+      "field": "payment_date",
+      "changed": true,
+      "v1_value": "2026-03-28",
+      "v2_value": "2026-03-30",
+      "v1_evidence": {
+        "value": "2026-03-28",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n28 March 2026."
+      },
+      "v2_evidence": {
+        "value": "2026-03-30",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n30 March 2026."
+      },
+      "truth_note": "A corrected party response updates the party's asserted date/value; it does not prove that payment occurred."
+    }
+  ]
+}

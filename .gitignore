@@ -1,0 +1,36 @@
+# Python / Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Environment & secrets
+.env
+*.pem
+*.key
+
+# Large generated indexes, caches, binary model weights, and submission archives
+submission/
+workspace/indexes/
+workspace/cache/
+workspace/models/**/*.bin
+workspace/models/**/*.safetensors
+workspace/models/**/*.pt
+workspace/models/**/*.pth
+workspace/models/ablation_val_*/
+workspace/models/easyocr/
+workspace/models/hf/
+*.faiss
+
+# Temporary & scratch
+*.tmp
+*.log

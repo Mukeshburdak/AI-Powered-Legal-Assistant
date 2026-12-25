@@ -1,0 +1,116 @@
+{
+  "dataset_summary": {
+    "valid": true,
+    "total_pairs": 80,
+    "positive_pairs": 20,
+    "hard_negative_pairs": 40,
+    "easy_negative_pairs": 20,
+    "distinct_questions": 20,
+    "train_questions": 14,
+    "validation_questions": 6,
+    "train_positive_case_families": [
+      "family-5051b78ed81fd246",
+      "family-702198830cce9d5d",
+      "family-76883bf2854a2208",
+      "family-7d68891e3ba6244c",
+      "family-8222d07868ebbbaa",
+      "family-8d7e404719b57e7b",
+      "family-d5356be440a2bd08"
+    ],
+    "validation_positive_case_families": [
+      "family-95ff66ae716a19d3",
+      "family-c05fc5abaaa2c70a",
+      "family-c5ff09c38146696d"
+    ],
+    "train_val_family_overlap": [],
+    "annotation_provenance": "agent_authored_and_programmatically_verified"
+  },
+  "dataset_artifacts": {
+    "pairs_jsonl": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\annotations\\task3_relevance_pairs.jsonl",
+    "train_manifest": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\annotations\\task3_train_manifest.json",
+    "val_manifest": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\annotations\\task3_val_manifest.json",
+    "review_markdown": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\annotations\\task3_annotations_review.md"
+  },
+  "ablation_summary": {
+    "base_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+    "seed": 42,
+    "epochs": 4,
+    "learning_rate": 2e-05,
+    "validation_pretrained_mrr@5": 1.0,
+    "validation_with_hard_negatives_mrr@5": 1.0,
+    "validation_without_hard_negatives_mrr@5": 1.0,
+    "preferred_configuration": "finetuned_with_hard_negatives",
+    "selection_reason": "Selected 'with_hard_negatives' on held-out validation MRR@5 (1.0000 >= 1.0000; pretrained zero-shot=1.0000).",
+    "frozen_checkpoints": {
+      "with_hard_negatives": {
+        "dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\reranker_with_hard_neg",
+        "final_train_loss": 0.048309,
+        "duration_sec": 118.249,
+        "sha256": {
+          "model.safetensors": "02f54716808b5b1e747533f05ad3f66ff57f9955547f81e62a393d1072a54e94",
+          "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+        }
+      },
+      "without_hard_negatives": {
+        "dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\reranker_without_hard_neg",
+        "final_train_loss": 0.000586,
+        "duration_sec": 61.738,
+        "sha256": {
+          "model.safetensors": "30d7f3187ac2b37aa4f89b76f86fac5581b022bc2643742f9c7ab18113f08c8e",
+          "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+        }
+      }
+    }
+  },
+  "candidate_pool_sizes": {
+    "Q01": 20,
+    "Q02": 20,
+    "Q03": 20,
+    "Q04": 20,
+    "Q05": 20,
+    "Q06": 20,
+    "Q07": 20,
+    "Q08": 20,
+    "Q09": 20,
+    "Q10": 20
+  },
+  "aggregate_public_eval_metrics": {
+    "hybrid_baseline": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.858333,
+      "passage_recall@5": 0.6,
+      "passage_mrr@5": 0.6
+    },
+    "pretrained_cross_encoder": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.9,
+      "passage_recall@5": 0.7,
+      "passage_mrr@5": 0.62
+    },
+    "finetuned_with_hard_negatives": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.95,
+      "passage_recall@5": 0.8,
+      "passage_mrr@5": 0.645
+    },
+    "finetuned_without_hard_negatives": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.95,
+      "passage_recall@5": 0.8,
+      "passage_mrr@5": 0.666667
+    }
+  },
+  "inference_timings_sec": {
+    "pretrained_cross_encoder": 11.6046,
+    "finetuned_with_hard_negatives": 11.5242,
+    "finetuned_without_hard_negatives": 11.5284
+  },
+  "total_runtime_sec": 368.743,
+  "process_rss_mib": 597.28,
+  "artifacts": {
+    "training_and_ablation_log": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task3_training_and_ablation.json",
+    "fixed_candidate_pools": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task3_fixed_candidate_pools.jsonl",
+    "predictions_jsonl": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task3_predictions.jsonl",
+    "metrics_json": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task3_metrics.json"
+  }
+}

@@ -1,0 +1,1172 @@
+{
+  "candidate_pool_policy": {
+    "generator": "Task 2 HybridRetriever (BM25 + Dense RRF)",
+    "max_candidates_per_query": 20,
+    "pool_sizes": {
+      "Q01": 20,
+      "Q02": 20,
+      "Q03": 20,
+      "Q04": 20,
+      "Q05": 20,
+      "Q06": 20,
+      "Q07": 20,
+      "Q08": 20,
+      "Q09": 20,
+      "Q10": 20
+    },
+    "pool_file": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task3_fixed_candidate_pools.jsonl"
+  },
+  "evaluation_definitions": {
+    "document_level": "Match document_id, deduplicated before taking top-5.",
+    "passage_level": "Same document_id and sha256, overlap >= min(100 chars, 20% of reference span), counted once per reference."
+  },
+  "aggregate_metrics": {
+    "hybrid_baseline": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.858333,
+      "passage_recall@5": 0.6,
+      "passage_mrr@5": 0.6
+    },
+    "pretrained_cross_encoder": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.9,
+      "passage_recall@5": 0.7,
+      "passage_mrr@5": 0.62
+    },
+    "finetuned_with_hard_negatives": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.95,
+      "passage_recall@5": 0.8,
+      "passage_mrr@5": 0.645
+    },
+    "finetuned_without_hard_negatives": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.95,
+      "passage_recall@5": 0.8,
+      "passage_mrr@5": 0.666667
+    }
+  },
+  "per_query_metrics": {
+    "Q01": {
+      "question": "What limit does Section 74 place on compensation for a contractual penalty?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-796c056cd27c4167",
+              "sc-7e4e483983b04ca5"
+            ],
+            "matched_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "first_hit_rank": 3,
+            "recall@5": 1.0,
+            "mrr@5": 0.333333
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-796c056cd27c4167",
+              "sc-7e4e483983b04ca5",
+              "sc-26aa2adfaf277f30"
+            ],
+            "matched_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "first_hit_rank": 2,
+            "recall@5": 1.0,
+            "mrr@5": 0.5
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-796c056cd27c4167",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5"
+            ],
+            "matched_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "first_hit_rank": 2,
+            "recall@5": 1.0,
+            "mrr@5": 0.5
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 4,
+            "recall@5": 1.0,
+            "mrr@5": 0.25
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-796c056cd27c4167",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5"
+            ],
+            "matched_doc_ids": [
+              "sc-796c056cd27c4167"
+            ],
+            "first_hit_rank": 2,
+            "recall@5": 1.0,
+            "mrr@5": 0.5
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 3,
+            "recall@5": 1.0,
+            "mrr@5": 0.333333
+          }
+        }
+      }
+    },
+    "Q02": {
+      "question": "When loss from a broken supply contract can be calculated, what evidence must the party claiming compensation provide?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-796c056cd27c4167",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5"
+            ],
+            "matched_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "first_hit_rank": 4,
+            "recall@5": 1.0,
+            "mrr@5": 0.25
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-7e4e483983b04ca5",
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-796c056cd27c4167"
+            ],
+            "matched_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-7e4e483983b04ca5",
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-796c056cd27c4167"
+            ],
+            "matched_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-7e4e483983b04ca5",
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-796c056cd27c4167"
+            ],
+            "matched_doc_ids": [
+              "sc-7e4e483983b04ca5"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q03": {
+      "question": "Can agreed damages be recovered where it is difficult to prove exact loss and the amount is a genuine pre-estimate?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5",
+              "sc-d23901aaee6e01cd",
+              "sc-796c056cd27c4167"
+            ],
+            "matched_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5",
+              "sc-796c056cd27c4167",
+              "sc-d23901aaee6e01cd"
+            ],
+            "matched_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5",
+              "sc-796c056cd27c4167",
+              "sc-d23901aaee6e01cd"
+            ],
+            "matched_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-2438a5933b0f5db1",
+              "sc-26aa2adfaf277f30",
+              "sc-7e4e483983b04ca5",
+              "sc-796c056cd27c4167",
+              "sc-d23901aaee6e01cd"
+            ],
+            "matched_doc_ids": [
+              "sc-2438a5933b0f5db1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q04": {
+      "question": "Does giving a no-dues certificate or accepting a final bill always prevent a contractor from raising a genuine further claim?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-efbf193a24e75f12",
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680"
+            ],
+            "matched_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-efbf193a24e75f12",
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680"
+            ],
+            "matched_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-efbf193a24e75f12",
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680"
+            ],
+            "matched_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-efbf193a24e75f12",
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680"
+            ],
+            "matched_doc_ids": [
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q05": {
+      "question": "When does a dispute arise for arbitration after a payment claim, and is mere failure to pay enough?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-4c4284c9c3e39208",
+              "sc-d49d61fc4803b680",
+              "sc-f779aac6b4d00d4a",
+              "sc-8dc1834aef48911f",
+              "sc-cda23a965265eca6"
+            ],
+            "matched_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-4c4284c9c3e39208",
+              "sc-d49d61fc4803b680",
+              "sc-71a194b827fe7b96",
+              "sc-2438a5933b0f5db1",
+              "sc-8dc1834aef48911f"
+            ],
+            "matched_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-4c4284c9c3e39208",
+              "sc-d49d61fc4803b680",
+              "sc-8dc1834aef48911f",
+              "sc-71a194b827fe7b96",
+              "sc-f779aac6b4d00d4a"
+            ],
+            "matched_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-4c4284c9c3e39208",
+              "sc-d49d61fc4803b680",
+              "sc-2438a5933b0f5db1",
+              "sc-71a194b827fe7b96",
+              "sc-8dc1834aef48911f"
+            ],
+            "matched_doc_ids": [
+              "sc-4c4284c9c3e39208"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q06": {
+      "question": "How does the judgment discuss refusing arbitration referral where the claims are ex facie time-barred?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-abaf0e20b5b849c1",
+              "sc-2a0201a6338e4e2f",
+              "sc-ab2a746e4d3deaf9",
+              "sc-f779aac6b4d00d4a",
+              "sc-b054af6aaabcea54"
+            ],
+            "matched_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-abaf0e20b5b849c1",
+              "sc-ab2a746e4d3deaf9",
+              "sc-2a0201a6338e4e2f",
+              "sc-f779aac6b4d00d4a",
+              "sc-b054af6aaabcea54"
+            ],
+            "matched_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-abaf0e20b5b849c1",
+              "sc-ab2a746e4d3deaf9",
+              "sc-2a0201a6338e4e2f",
+              "sc-f779aac6b4d00d4a",
+              "sc-b054af6aaabcea54"
+            ],
+            "matched_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-abaf0e20b5b849c1",
+              "sc-ab2a746e4d3deaf9",
+              "sc-2a0201a6338e4e2f",
+              "sc-f779aac6b4d00d4a",
+              "sc-b054af6aaabcea54"
+            ],
+            "matched_doc_ids": [
+              "sc-abaf0e20b5b849c1"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        }
+      }
+    },
+    "Q07": {
+      "question": "Does impossibility under Section 56 mean only physical or literal impossibility?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-8fcec41b4f558d04",
+              "sc-03d72be4fab2889e",
+              "sc-c99fe723734e332b",
+              "sc-9d4b1622c4a5b360"
+            ],
+            "matched_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-03d72be4fab2889e",
+              "sc-8fcec41b4f558d04",
+              "sc-c99fe723734e332b",
+              "sc-9d4b1622c4a5b360"
+            ],
+            "matched_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "first_hit_rank": 2,
+            "recall@5": 1.0,
+            "mrr@5": 0.5
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 5,
+            "recall@5": 1.0,
+            "mrr@5": 0.2
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-8fcec41b4f558d04",
+              "sc-03d72be4fab2889e",
+              "sc-c99fe723734e332b",
+              "sc-9d4b1622c4a5b360"
+            ],
+            "matched_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 5,
+            "recall@5": 1.0,
+            "mrr@5": 0.2
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-8fcec41b4f558d04",
+              "sc-03d72be4fab2889e",
+              "sc-c99fe723734e332b",
+              "sc-9d4b1622c4a5b360"
+            ],
+            "matched_doc_ids": [
+              "sc-8fcec41b4f558d04"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 3,
+            "recall@5": 1.0,
+            "mrr@5": 0.333333
+          }
+        }
+      }
+    },
+    "Q08": {
+      "question": "What features distinguish an arbitration agreement from a different form of expert decision?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-cda23a965265eca6",
+              "sc-f779aac6b4d00d4a",
+              "sc-2438a5933b0f5db1",
+              "sc-6bad088d09bc41c0"
+            ],
+            "matched_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-cda23a965265eca6",
+              "sc-f779aac6b4d00d4a",
+              "sc-2438a5933b0f5db1",
+              "sc-6bad088d09bc41c0"
+            ],
+            "matched_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-cda23a965265eca6",
+              "sc-f779aac6b4d00d4a",
+              "sc-2438a5933b0f5db1",
+              "sc-6bad088d09bc41c0"
+            ],
+            "matched_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-cda23a965265eca6",
+              "sc-f779aac6b4d00d4a",
+              "sc-2438a5933b0f5db1",
+              "sc-6bad088d09bc41c0"
+            ],
+            "matched_doc_ids": [
+              "sc-cda23a965265eca6"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q09": {
+      "question": "In the supplied Indian Contract Act extract, what compensation does Section 74 describe when a contract names a penalty or a sum payable on breach?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "top_k_dedup_doc_ids": [
+              "statute-contract-extract",
+              "statute-arbitration-extract",
+              "statute-limitation-extract"
+            ],
+            "matched_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "top_k_dedup_doc_ids": [
+              "statute-contract-extract",
+              "statute-limitation-extract",
+              "statute-arbitration-extract"
+            ],
+            "matched_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "top_k_dedup_doc_ids": [
+              "statute-contract-extract",
+              "statute-limitation-extract",
+              "statute-arbitration-extract"
+            ],
+            "matched_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "top_k_dedup_doc_ids": [
+              "statute-contract-extract",
+              "statute-limitation-extract",
+              "statute-arbitration-extract"
+            ],
+            "matched_doc_ids": [
+              "statute-contract-extract"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 1,
+            "matched_reference_count": 1,
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          }
+        }
+      }
+    },
+    "Q10": {
+      "question": "Does a disputed no-dues certificate or full-and-final settlement prevent further payment claims or arbitration?",
+      "candidate_pool_size": 20,
+      "methods": {
+        "hybrid_baseline": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680",
+              "sc-abaf0e20b5b849c1",
+              "sc-efbf193a24e75f12",
+              "sc-2438a5933b0f5db1"
+            ],
+            "matched_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 2,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "pretrained_cross_encoder": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12",
+              "sc-d49d61fc4803b680",
+              "sc-abaf0e20b5b849c1",
+              "sc-2438a5933b0f5db1"
+            ],
+            "matched_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 2,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "finetuned_with_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680",
+              "sc-efbf193a24e75f12",
+              "sc-abaf0e20b5b849c1",
+              "sc-2438a5933b0f5db1"
+            ],
+            "matched_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 2,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        },
+        "finetuned_without_hard_negatives": {
+          "document_level": {
+            "known_relevant_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "top_k_dedup_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-d49d61fc4803b680",
+              "sc-efbf193a24e75f12",
+              "sc-abaf0e20b5b849c1",
+              "sc-2438a5933b0f5db1"
+            ],
+            "matched_doc_ids": [
+              "sc-ab2a746e4d3deaf9",
+              "sc-efbf193a24e75f12"
+            ],
+            "first_hit_rank": 1,
+            "recall@5": 1.0,
+            "mrr@5": 1.0
+          },
+          "passage_level": {
+            "num_reference_passages": 2,
+            "matched_reference_count": 0,
+            "first_hit_rank": null,
+            "recall@5": 0.0,
+            "mrr@5": 0.0
+          }
+        }
+      }
+    }
+  },
+  "inference_timings_sec": {
+    "pretrained_cross_encoder": 11.6046,
+    "finetuned_with_hard_negatives": 11.5242,
+    "finetuned_without_hard_negatives": 11.5284
+  }
+}

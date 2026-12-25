@@ -1,0 +1,1030 @@
+{
+  "graph_summary": {
+    "selected_record_count": 12,
+    "selected_record_ids": [
+      "statute-contract-extract",
+      "statute-arbitration-extract",
+      "statute-limitation-extract",
+      "sc-2438a5933b0f5db1",
+      "sc-796c056cd27c4167",
+      "sc-7e4e483983b04ca5",
+      "sc-26aa2adfaf277f30",
+      "sc-efbf193a24e75f12",
+      "sc-ab2a746e4d3deaf9",
+      "sc-d49d61fc4803b680",
+      "sc-8fcec41b4f558d04",
+      "sc-03d72be4fab2889e"
+    ],
+    "document_nodes_count": 12,
+    "total_nodes": 20,
+    "total_edges": 44
+  },
+  "graph_file": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\graph\\legal_knowledge_graph.json",
+  "tested_query_ids": [
+    "Q01",
+    "Q07",
+    "Q09"
+  ],
+  "aggregate_comparison": {
+    "graph_off": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.777778,
+      "passage_recall@5": 0.666667,
+      "passage_mrr@5": 0.666667
+    },
+    "graph_on": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.777778,
+      "passage_recall@5": 0.666667,
+      "passage_mrr@5": 0.666667
+    }
+  },
+  "per_case": [
+    {
+      "query_id": "Q01",
+      "question": "What limit does Section 74 place on compensation for a contractual penalty?",
+      "filters": {
+        "court": "Supreme Court of India",
+        "decision_date_to": "2005-12-31",
+        "document_type": null,
+        "corpus_scope": "public_corpus"
+      },
+      "graph_off": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "sc-796c056cd27c4167"
+          ],
+          "top_k_dedup_doc_ids": [
+            "sc-2438a5933b0f5db1",
+            "sc-26aa2adfaf277f30",
+            "sc-796c056cd27c4167",
+            "sc-7e4e483983b04ca5"
+          ],
+          "matched_doc_ids": [
+            "sc-796c056cd27c4167"
+          ],
+          "first_hit_rank": 3,
+          "recall@5": 1.0,
+          "mrr@5": 0.333333
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 0,
+          "first_hit_rank": null,
+          "recall@5": 0.0,
+          "mrr@5": 0.0
+        },
+        "top_chunk_ids": [
+          "sc-2438a5933b0f5db1__c0060",
+          "sc-2438a5933b0f5db1__c0081",
+          "sc-26aa2adfaf277f30__c0007",
+          "sc-796c056cd27c4167__c0025",
+          "sc-7e4e483983b04ca5__c0011"
+        ],
+        "answer": {
+          "query": "What limit does Section 74 place on compensation for a contractual penalty?",
+          "method": "hybrid_graph_off",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "Limiting/qualifying point: This Section is to be read with Section 74, which deals with penalty stipulated in the contract, inter alia [relevant for the present case] provides that when a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, the party complaining of breach is entitled, whether or not actual loss is proved to have been caused, thereby to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0081] Limiting/qualifying point: The measure of damages in the case of breach of a stipulation by way of penalty is by Section 74 reasonable compensation not exceeding the penalty stipulated for. [sc-26aa2adfaf277f30 | sc-26aa2adfaf277f30__c0007] With regard to claim of remaining sum of Rs.24000/-, the Court referred to Section 74 of Indian Contract Act and observed that Section 74 deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach, and (ii) where the contract contains any other stipulation by way of penalty. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0060] Limiting/qualifying point: 74 reasonable compensation not exceeding the penalty stipulated for.\" The Court also observed: \"It was urged that the section deals in terms with the right to receive from the party who has broken the contract reasonable compensation and not the right to forfeit what has already been received by the party aggrieved. [sc-7e4e483983b04ca5 | sc-7e4e483983b04ca5__c0011] Limiting/qualifying point: 74 reasonable compensation not exceeding the penalty stipulated for. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0060]",
+          "statements": [
+            {
+              "sentence": "This Section is to be read with Section 74, which deals with penalty stipulated in the contract, inter alia [relevant for the present case] provides that when a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, the party complaining of breach is entitled, whether or not actual loss is proved to have been caused, thereby to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-2438a5933b0f5db1__c0081",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 80422,
+              "offset_end": 81560,
+              "page_numbers": []
+            },
+            {
+              "sentence": "The measure of damages in the case of breach of a stipulation by way of penalty is by Section 74 reasonable compensation not exceeding the penalty stipulated for.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-26aa2adfaf277f30__c0007",
+              "document_id": "sc-26aa2adfaf277f30",
+              "title": "Maula Bux vs Union Of India (Uoi)",
+              "offset_start": 7146,
+              "offset_end": 8347,
+              "page_numbers": []
+            },
+            {
+              "sentence": "With regard to claim of remaining sum of Rs.24000/-, the Court referred to Section 74 of Indian Contract Act and observed that Section 74 deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach, and (ii) where the contract contains any other stipulation by way of penalty.",
+              "role": "supporting",
+              "chunk_id": "sc-2438a5933b0f5db1__c0060",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 59586,
+              "offset_end": 60771,
+              "page_numbers": []
+            },
+            {
+              "sentence": "74 reasonable compensation not exceeding the penalty stipulated for.\" The Court also observed: \"It was urged that the section deals in terms with the right to receive from the party who has broken the contract reasonable compensation and not the right to forfeit what has already been received by the party aggrieved.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-7e4e483983b04ca5__c0011",
+              "document_id": "sc-7e4e483983b04ca5",
+              "title": "Maula Bux vs Union Of India",
+              "offset_start": 11144,
+              "offset_end": 12307,
+              "page_numbers": []
+            },
+            {
+              "sentence": "74 reasonable compensation not exceeding the penalty stipulated for.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-2438a5933b0f5db1__c0060",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 59586,
+              "offset_end": 60771,
+              "page_numbers": []
+            }
+          ],
+          "used_chunk_ids": [
+            "sc-2438a5933b0f5db1__c0081",
+            "sc-26aa2adfaf277f30__c0007",
+            "sc-2438a5933b0f5db1__c0060",
+            "sc-7e4e483983b04ca5__c0011"
+          ],
+          "used_document_ids": [
+            "sc-2438a5933b0f5db1",
+            "sc-26aa2adfaf277f30",
+            "sc-7e4e483983b04ca5"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      },
+      "graph_on": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "sc-796c056cd27c4167"
+          ],
+          "top_k_dedup_doc_ids": [
+            "sc-2438a5933b0f5db1",
+            "sc-26aa2adfaf277f30",
+            "sc-796c056cd27c4167",
+            "sc-7e4e483983b04ca5"
+          ],
+          "matched_doc_ids": [
+            "sc-796c056cd27c4167"
+          ],
+          "first_hit_rank": 3,
+          "recall@5": 1.0,
+          "mrr@5": 0.333333
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 0,
+          "first_hit_rank": null,
+          "recall@5": 0.0,
+          "mrr@5": 0.0
+        },
+        "top_chunk_ids": [
+          "sc-2438a5933b0f5db1__c0060",
+          "sc-2438a5933b0f5db1__c0081",
+          "sc-26aa2adfaf277f30__c0007",
+          "sc-796c056cd27c4167__c0025",
+          "sc-7e4e483983b04ca5__c0011"
+        ],
+        "added_chunk_ids": [
+          "sc-2438a5933b0f5db1__c0048",
+          "sc-26aa2adfaf277f30__c0002",
+          "sc-796c056cd27c4167__c0022",
+          "sc-7e4e483983b04ca5__c0010",
+          "sc-03d72be4fab2889e__c0022",
+          "sc-2438a5933b0f5db1__c0049",
+          "sc-26aa2adfaf277f30__c0003",
+          "sc-796c056cd27c4167__c0000",
+          "sc-7e4e483983b04ca5__c0002",
+          "sc-2438a5933b0f5db1__c0033",
+          "sc-8fcec41b4f558d04__c0001"
+        ],
+        "examined_paths": [
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::statute-contract-extract"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::statute-contract-extract",
+                "relation": "defined_in",
+                "source_document_id": "statute-contract-extract",
+                "offset_start": 11960,
+                "offset_end": 12480,
+                "supporting_text": "74. Compensation for breach of contract where penalty stipulated for.—1[When a contract has \nbeen broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the \ncontract contains any other stipulation "
+              }
+            ],
+            "retrieved_chunk_id": null,
+            "retrieved_document_id": "statute-contract-extract",
+            "blocked_by_filter_reason": "Target record excluded by active court/decision_date_to/document_type filter."
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-2438a5933b0f5db1"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-2438a5933b0f5db1",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-2438a5933b0f5db1",
+                "offset_start": 48483,
+                "offset_end": 48725,
+                "supporting_text": "Dave submitted that it is settled law that for the breach of contract provisions of Section 74 of the Contract Act would be applicable and compensation / damages could be awarded only if the loss is suffered because of the breach of contrac"
+              }
+            ],
+            "retrieved_chunk_id": "sc-2438a5933b0f5db1__c0048",
+            "retrieved_document_id": "sc-2438a5933b0f5db1",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-26aa2adfaf277f30"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-26aa2adfaf277f30",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-26aa2adfaf277f30",
+                "offset_start": 2933,
+                "offset_end": 3149,
+                "supporting_text": "In the view of the High Court, to forfeiture of a sum deposited by way of security for due performance of a contract, where the amount forfeited is not unreasonable, Section 74 of the Contract Act has no application."
+              }
+            ],
+            "retrieved_chunk_id": "sc-26aa2adfaf277f30__c0002",
+            "retrieved_document_id": "sc-26aa2adfaf277f30",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-796c056cd27c4167"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-796c056cd27c4167",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-796c056cd27c4167",
+                "offset_start": 23087,
+                "offset_end": 23323,
+                "supporting_text": "Section 74 of the Indian Contract Act deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach and ii) where the contract contains any other stipulation by way of penalty."
+              }
+            ],
+            "retrieved_chunk_id": "sc-796c056cd27c4167__c0022",
+            "retrieved_document_id": "sc-796c056cd27c4167",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-7e4e483983b04ca5"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-7e4e483983b04ca5",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-7e4e483983b04ca5",
+                "offset_start": 10296,
+                "offset_end": 10449,
+                "supporting_text": "Section 74 of the Contract Act provides: \"When a contract has been broken, if a sum is named in the contract as the amount to be paid in case\n\n(1) A.I.R."
+              }
+            ],
+            "retrieved_chunk_id": "sc-7e4e483983b04ca5__c0010",
+            "retrieved_document_id": "sc-7e4e483983b04ca5",
+            "blocked_by_filter_reason": null
+          }
+        ],
+        "contribution_note": "GraphRAG examined 35 path(s) and surfaced 11 additional filter-compliant source passage(s).",
+        "answer": {
+          "query": "What limit does Section 74 place on compensation for a contractual penalty?",
+          "method": "hybrid_graph_on",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "Limiting/qualifying point: This Section is to be read with Section 74, which deals with penalty stipulated in the contract, inter alia [relevant for the present case] provides that when a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, the party complaining of breach is entitled, whether or not actual loss is proved to have been caused, thereby to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0081] Limiting/qualifying point: The measure of damages in the case of breach of a stipulation by way of penalty is by Section 74 reasonable compensation not exceeding the penalty stipulated for. [sc-26aa2adfaf277f30 | sc-26aa2adfaf277f30__c0007] With regard to claim of remaining sum of Rs.24000/-, the Court referred to Section 74 of Indian Contract Act and observed that Section 74 deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach, and (ii) where the contract contains any other stipulation by way of penalty. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0060] Limiting/qualifying point: 74 reasonable compensation not exceeding the penalty stipulated for.\" The Court also observed: \"It was urged that the section deals in terms with the right to receive from the party who has broken the contract reasonable compensation and not the right to forfeit what has already been received by the party aggrieved. [sc-7e4e483983b04ca5 | sc-7e4e483983b04ca5__c0011] Limiting/qualifying point: 74 reasonable compensation not exceeding the penalty stipulated for. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0060]",
+          "statements": [
+            {
+              "sentence": "This Section is to be read with Section 74, which deals with penalty stipulated in the contract, inter alia [relevant for the present case] provides that when a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, the party complaining of breach is entitled, whether or not actual loss is proved to have been caused, thereby to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-2438a5933b0f5db1__c0081",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 80422,
+              "offset_end": 81560,
+              "page_numbers": []
+            },
+            {
+              "sentence": "The measure of damages in the case of breach of a stipulation by way of penalty is by Section 74 reasonable compensation not exceeding the penalty stipulated for.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-26aa2adfaf277f30__c0007",
+              "document_id": "sc-26aa2adfaf277f30",
+              "title": "Maula Bux vs Union Of India (Uoi)",
+              "offset_start": 7146,
+              "offset_end": 8347,
+              "page_numbers": []
+            },
+            {
+              "sentence": "With regard to claim of remaining sum of Rs.24000/-, the Court referred to Section 74 of Indian Contract Act and observed that Section 74 deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach, and (ii) where the contract contains any other stipulation by way of penalty.",
+              "role": "supporting",
+              "chunk_id": "sc-2438a5933b0f5db1__c0060",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 59586,
+              "offset_end": 60771,
+              "page_numbers": []
+            },
+            {
+              "sentence": "74 reasonable compensation not exceeding the penalty stipulated for.\" The Court also observed: \"It was urged that the section deals in terms with the right to receive from the party who has broken the contract reasonable compensation and not the right to forfeit what has already been received by the party aggrieved.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-7e4e483983b04ca5__c0011",
+              "document_id": "sc-7e4e483983b04ca5",
+              "title": "Maula Bux vs Union Of India",
+              "offset_start": 11144,
+              "offset_end": 12307,
+              "page_numbers": []
+            },
+            {
+              "sentence": "74 reasonable compensation not exceeding the penalty stipulated for.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-2438a5933b0f5db1__c0060",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 59586,
+              "offset_end": 60771,
+              "page_numbers": []
+            }
+          ],
+          "used_chunk_ids": [
+            "sc-2438a5933b0f5db1__c0081",
+            "sc-26aa2adfaf277f30__c0007",
+            "sc-2438a5933b0f5db1__c0060",
+            "sc-7e4e483983b04ca5__c0011"
+          ],
+          "used_document_ids": [
+            "sc-2438a5933b0f5db1",
+            "sc-26aa2adfaf277f30",
+            "sc-7e4e483983b04ca5"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      }
+    },
+    {
+      "query_id": "Q07",
+      "question": "Does impossibility under Section 56 mean only physical or literal impossibility?",
+      "filters": {
+        "court": "Supreme Court of India",
+        "decision_date_to": "2005-12-31",
+        "document_type": null,
+        "corpus_scope": "public_corpus"
+      },
+      "graph_off": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "top_k_dedup_doc_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "matched_doc_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 1,
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "top_chunk_ids": [
+          "sc-8fcec41b4f558d04__c0016",
+          "sc-8fcec41b4f558d04__c0026",
+          "sc-8fcec41b4f558d04__c0017",
+          "sc-8fcec41b4f558d04__c0019",
+          "sc-8fcec41b4f558d04__c0018"
+        ],
+        "answer": {
+          "query": "Does impossibility under Section 56 mean only physical or literal impossibility?",
+          "method": "hybrid_graph_off",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "In deciding cases in India the only doctrine that we have to go by is that of supervening impossibility or illegality as laid down in section 56 of the Contract Act taking the word \"Impossible\" in its practical and not literal sense. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0026] This much is clear that the word \"impossible\" has not been used here in the sense of physical or literal impossibility. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0016] Limiting/qualifying point: It must be borne in mind, however, that section 56 lays down a rule of positive law and does not leave the matter to be determined according to the intention of the parties. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0026] It would be incorrect to say that section 56 of the Contract Act applies only to cases of physical impossibility and that where this section is not applicable, recourse can be had to the principles of English law on the subject of frustration. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0019] The doctrine is a special case of impossibility and as such comes under section 56 of the Indian Contract Act. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0018]",
+          "statements": [
+            {
+              "sentence": "In deciding cases in India the only doctrine that we have to go by is that of supervening impossibility or illegality as laid down in section 56 of the Contract Act taking the word \"Impossible\" in its practical and not literal sense.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0026",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 26679,
+              "offset_end": 27864,
+              "page_numbers": []
+            },
+            {
+              "sentence": "This much is clear that the word \"impossible\" has not been used here in the sense of physical or literal impossibility.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0016",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 16390,
+              "offset_end": 17657,
+              "page_numbers": []
+            },
+            {
+              "sentence": "It must be borne in mind, however, that section 56 lays down a rule of positive law and does not leave the matter to be determined according to the intention of the parties.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-8fcec41b4f558d04__c0026",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 26679,
+              "offset_end": 27864,
+              "page_numbers": []
+            },
+            {
+              "sentence": "It would be incorrect to say that section 56 of the Contract Act applies only to cases of physical impossibility and that where this section is not applicable, recourse can be had to the principles of English law on the subject of frustration.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0019",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 19394,
+              "offset_end": 20650,
+              "page_numbers": []
+            },
+            {
+              "sentence": "The doctrine is a special case of impossibility and as such comes under section 56 of the Indian Contract Act.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0018",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 18339,
+              "offset_end": 19590,
+              "page_numbers": []
+            }
+          ],
+          "used_chunk_ids": [
+            "sc-8fcec41b4f558d04__c0026",
+            "sc-8fcec41b4f558d04__c0016",
+            "sc-8fcec41b4f558d04__c0019",
+            "sc-8fcec41b4f558d04__c0018"
+          ],
+          "used_document_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      },
+      "graph_on": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "top_k_dedup_doc_ids": [
+            "sc-8fcec41b4f558d04",
+            "sc-03d72be4fab2889e",
+            "sc-2438a5933b0f5db1"
+          ],
+          "matched_doc_ids": [
+            "sc-8fcec41b4f558d04"
+          ],
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 1,
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "top_chunk_ids": [
+          "sc-8fcec41b4f558d04__c0016",
+          "sc-8fcec41b4f558d04__c0026",
+          "sc-8fcec41b4f558d04__c0017",
+          "sc-8fcec41b4f558d04__c0019",
+          "sc-8fcec41b4f558d04__c0018"
+        ],
+        "added_chunk_ids": [
+          "sc-03d72be4fab2889e__c0015",
+          "sc-2438a5933b0f5db1__c0071",
+          "sc-8fcec41b4f558d04__c0001",
+          "sc-03d72be4fab2889e__c0049",
+          "sc-8fcec41b4f558d04__c0000"
+        ],
+        "examined_paths": [
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S56",
+              "DOC::sc-03d72be4fab2889e"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S56",
+                "to": "DOC::sc-03d72be4fab2889e",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-03d72be4fab2889e",
+                "offset_start": 15544,
+                "offset_end": 15883,
+                "supporting_text": "For example, if this maxim is applied to construe a section such as [Section 56(1)(i)] of the Foreign Exchange Regulation Act, 1973, it is not permissible for the Court to hold that the Section would mean one thing in the case of an offende"
+              }
+            ],
+            "retrieved_chunk_id": "sc-03d72be4fab2889e__c0015",
+            "retrieved_document_id": "sc-03d72be4fab2889e",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S56",
+              "DOC::sc-2438a5933b0f5db1"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S56",
+                "to": "DOC::sc-2438a5933b0f5db1",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-2438a5933b0f5db1",
+                "offset_start": 70939,
+                "offset_end": 71415,
+                "supporting_text": "The Court, in that case, considering Section 56 of the Indian Contract Act held that the Indian Contract Act does not enable a party to a contract to ignore the express provisions thereof and to claim payment of consideration for performanc"
+              }
+            ],
+            "retrieved_chunk_id": "sc-2438a5933b0f5db1__c0071",
+            "retrieved_document_id": "sc-2438a5933b0f5db1",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S56",
+              "DOC::sc-8fcec41b4f558d04"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S56",
+                "to": "DOC::sc-8fcec41b4f558d04",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-8fcec41b4f558d04",
+                "offset_start": 1264,
+                "offset_end": 1424,
+                "supporting_text": "Section 56 of the Indian Contract Act lays down a rule of positive law and does not leave the matter to be determined according to the intention of the parties."
+              }
+            ],
+            "retrieved_chunk_id": "sc-8fcec41b4f558d04__c0001",
+            "retrieved_document_id": "sc-8fcec41b4f558d04",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "CONCEPT::Impossibility_Frustration",
+              "DOC::sc-03d72be4fab2889e"
+            ],
+            "relations": [
+              {
+                "from": "CONCEPT::Impossibility_Frustration",
+                "to": "DOC::sc-03d72be4fab2889e",
+                "relation": "discussed_in_judgment",
+                "source_document_id": "sc-03d72be4fab2889e",
+                "offset_start": 49686,
+                "offset_end": 49823,
+                "supporting_text": "This Court applied the doctrine of impossibility of performance [Lex non cogit ad impossibilia] in numerous cases [State of Rajasthan vs."
+              }
+            ],
+            "retrieved_chunk_id": "sc-03d72be4fab2889e__c0049",
+            "retrieved_document_id": "sc-03d72be4fab2889e",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "CONCEPT::Impossibility_Frustration",
+              "DOC::sc-8fcec41b4f558d04"
+            ],
+            "relations": [
+              {
+                "from": "CONCEPT::Impossibility_Frustration",
+                "to": "DOC::sc-8fcec41b4f558d04",
+                "relation": "discussed_in_judgment",
+                "source_document_id": "sc-8fcec41b4f558d04",
+                "offset_start": 443,
+                "offset_end": 558,
+                "supporting_text": "56- Agreement to sell land-Doctrine of frustration- Applicability-Doctrine whether applicable in India- Scope of s."
+              }
+            ],
+            "retrieved_chunk_id": "sc-8fcec41b4f558d04__c0000",
+            "retrieved_document_id": "sc-8fcec41b4f558d04",
+            "blocked_by_filter_reason": null
+          }
+        ],
+        "contribution_note": "GraphRAG examined 8 path(s) and surfaced 5 additional filter-compliant source passage(s).",
+        "answer": {
+          "query": "Does impossibility under Section 56 mean only physical or literal impossibility?",
+          "method": "hybrid_graph_on",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "In deciding cases in India the only doctrine that we have to go by is that of supervening impossibility or illegality as laid down in section 56 of the Contract Act taking the word \"Impossible\" in its practical and not literal sense. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0026] This much is clear that the word \"impossible\" has not been used here in the sense of physical or literal impossibility. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0016] For example, if this maxim is applied to construe a section such as [Section 56(1)(i)] of the Foreign Exchange Regulation Act, 1973, it is not permissible for the Court to hold that the Section would mean one thing in the case of an offender, who is a natural person and something else in the case of an offender, who is a juristic person. [sc-03d72be4fab2889e | sc-03d72be4fab2889e__c0015] The Court, in that case, considering Section 56 of the Indian Contract Act held that the Indian Contract Act does not enable a party to a contract to ignore the express provisions thereof and to claim payment of consideration for performance of the contract at rates different from the stipulated rates, on some vague plea of equity and that the arbitrators were not justified in ignoring the expressed terms of the contract prescribing the remuneration payable to the agents. [sc-2438a5933b0f5db1 | sc-2438a5933b0f5db1__c0071] Limiting/qualifying point: It must be borne in mind, however, that section 56 lays down a rule of positive law and does not leave the matter to be determined according to the intention of the parties. [sc-8fcec41b4f558d04 | sc-8fcec41b4f558d04__c0026]",
+          "statements": [
+            {
+              "sentence": "In deciding cases in India the only doctrine that we have to go by is that of supervening impossibility or illegality as laid down in section 56 of the Contract Act taking the word \"Impossible\" in its practical and not literal sense.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0026",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 26679,
+              "offset_end": 27864,
+              "page_numbers": []
+            },
+            {
+              "sentence": "This much is clear that the word \"impossible\" has not been used here in the sense of physical or literal impossibility.",
+              "role": "supporting",
+              "chunk_id": "sc-8fcec41b4f558d04__c0016",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 16390,
+              "offset_end": 17657,
+              "page_numbers": []
+            },
+            {
+              "sentence": "For example, if this maxim is applied to construe a section such as [Section 56(1)(i)] of the Foreign Exchange Regulation Act, 1973, it is not permissible for the Court to hold that the Section would mean one thing in the case of an offender, who is a natural person and something else in the case of an offender, who is a juristic person.",
+              "role": "supporting",
+              "chunk_id": "sc-03d72be4fab2889e__c0015",
+              "document_id": "sc-03d72be4fab2889e",
+              "title": "Anz Grindlays Bank Limited & Ors., Etc vs Directorate Of Enforcement & Ors., Etc",
+              "offset_start": 14892,
+              "offset_end": 16163,
+              "page_numbers": []
+            },
+            {
+              "sentence": "The Court, in that case, considering Section 56 of the Indian Contract Act held that the Indian Contract Act does not enable a party to a contract to ignore the express provisions thereof and to claim payment of consideration for performance of the contract at rates different from the stipulated rates, on some vague plea of equity and that the arbitrators were not justified in ignoring the expressed terms of the contract prescribing the remuneration payable to the agents.",
+              "role": "supporting",
+              "chunk_id": "sc-2438a5933b0f5db1__c0071",
+              "document_id": "sc-2438a5933b0f5db1",
+              "title": "Oil & Natural Gas Corporation Ltd vs Saw Pipes Ltd",
+              "offset_start": 70488,
+              "offset_end": 71721,
+              "page_numbers": []
+            },
+            {
+              "sentence": "It must be borne in mind, however, that section 56 lays down a rule of positive law and does not leave the matter to be determined according to the intention of the parties.",
+              "role": "limiting_or_opposing",
+              "chunk_id": "sc-8fcec41b4f558d04__c0026",
+              "document_id": "sc-8fcec41b4f558d04",
+              "title": "Satyabrata Ghose vs Mugneeram Bangur & Co., And Another",
+              "offset_start": 26679,
+              "offset_end": 27864,
+              "page_numbers": []
+            }
+          ],
+          "used_chunk_ids": [
+            "sc-8fcec41b4f558d04__c0026",
+            "sc-8fcec41b4f558d04__c0016",
+            "sc-03d72be4fab2889e__c0015",
+            "sc-2438a5933b0f5db1__c0071"
+          ],
+          "used_document_ids": [
+            "sc-8fcec41b4f558d04",
+            "sc-03d72be4fab2889e",
+            "sc-2438a5933b0f5db1"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      }
+    },
+    {
+      "query_id": "Q09",
+      "question": "In the supplied Indian Contract Act extract, what compensation does Section 74 describe when a contract names a penalty or a sum payable on breach?",
+      "filters": {
+        "court": null,
+        "decision_date_to": null,
+        "document_type": "statutory_extract",
+        "corpus_scope": "public_corpus"
+      },
+      "graph_off": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "top_k_dedup_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "matched_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 1,
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "top_chunk_ids": [
+          "statute-contract-extract__c0011",
+          "statute-contract-extract__c0015",
+          "statute-contract-extract__c0002",
+          "statute-contract-extract__c0014",
+          "statute-contract-extract__c0009"
+        ],
+        "answer": {
+          "query": "In the supplied Indian Contract Act extract, what compensation does Section 74 describe when a contract names a penalty or a sum payable on breach?",
+          "method": "hybrid_graph_off",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "Limiting/qualifying point: Compensation for breach of contract where penalty stipulated for.—1[When a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the contract contains any other stipulation by way of penalty, the party complaining of the breach is entitled, whether or not actual damage or loss is proved to have been caused thereby, to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named or, as the case may [statute-contract-extract | statute-contract-extract__c0011] The ship does not sail on the first of January, and B, after being in consequence detained in Calcutta for some time and thereby put to some expense, proceeds to Sydney in another vessel, and, in consequence, arriving too late in Sydney, loses a sum of money. [statute-contract-extract | statute-contract-extract__c0011] party who suffers by such breach is entitled to receive, from the party who has broken the contract, compensation for any loss or damage caused to him thereby, which naturally arose in the usual course of things from such breach, or which the parties knew, when they made the contract, to be likely to result from the breach of it. [statute-contract-extract | statute-contract-extract__c0002] B is entitled to claim compensation for the damage which he has sustained through the non-fulfilment of the contract. [CHAPTER VII.—SALES OF GOODS.] Rep.by the Indian Sale of Goods Act, 1930 (3 of 1930), s. [statute-contract-extract | statute-contract-extract__c0015] Explanation.—In estimating the loss or damage arising from a breach of contract, the means which existed of remedying the inconvenience caused by the non-performance of the contract must be taken into account. [statute-contract-extract | statute-contract-extract__c0002]",
+          "statements": [
+            {
+              "sentence": "Compensation for breach of contract where penalty stipulated for.—1[When a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the contract contains any other stipulation by way of penalty, the party complaining of the breach is entitled, whether or not actual damage or loss is proved to have been caused thereby, to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named or, as the case may",
+              "role": "limiting_or_opposing",
+              "chunk_id": "statute-contract-extract__c0011",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 11209,
+              "offset_end": 12479,
+              "page_numbers": [
+                31
+              ]
+            },
+            {
+              "sentence": "The ship does not sail on the first of January, and B, after being in consequence detained in Calcutta for some time and thereby put to some expense, proceeds to Sydney in another vessel, and, in consequence, arriving too late in Sydney, loses a sum of money.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0011",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 11209,
+              "offset_end": 12479,
+              "page_numbers": [
+                31
+              ]
+            },
+            {
+              "sentence": "party who suffers by such breach is entitled to receive, from the party who has broken the contract, compensation for any loss or damage caused to him thereby, which naturally arose in the usual course of things from such breach, or which the parties knew, when they made the contract, to be likely to result from the breach of it.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0002",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 2099,
+              "offset_end": 3376,
+              "page_numbers": [
+                29
+              ]
+            },
+            {
+              "sentence": "B is entitled to claim compensation for the damage which he has sustained through the non-fulfilment of the contract. [CHAPTER VII.—SALES OF GOODS.] Rep.by the Indian Sale of Goods Act, 1930 (3 of 1930), s.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0015",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 15201,
+              "offset_end": 16447,
+              "page_numbers": [
+                32
+              ]
+            },
+            {
+              "sentence": "Explanation.—In estimating the loss or damage arising from a breach of contract, the means which existed of remedying the inconvenience caused by the non-performance of the contract must be taken into account.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0002",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 2099,
+              "offset_end": 3376,
+              "page_numbers": [
+                29
+              ]
+            }
+          ],
+          "used_chunk_ids": [
+            "statute-contract-extract__c0011",
+            "statute-contract-extract__c0002",
+            "statute-contract-extract__c0015"
+          ],
+          "used_document_ids": [
+            "statute-contract-extract"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      },
+      "graph_on": {
+        "document_level": {
+          "known_relevant_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "top_k_dedup_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "matched_doc_ids": [
+            "statute-contract-extract"
+          ],
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "passage_level": {
+          "num_reference_passages": 1,
+          "matched_reference_count": 1,
+          "first_hit_rank": 1,
+          "recall@5": 1.0,
+          "mrr@5": 1.0
+        },
+        "top_chunk_ids": [
+          "statute-contract-extract__c0011",
+          "statute-contract-extract__c0015",
+          "statute-contract-extract__c0002",
+          "statute-contract-extract__c0014",
+          "statute-contract-extract__c0009"
+        ],
+        "added_chunk_ids": [],
+        "examined_paths": [
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::statute-contract-extract"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::statute-contract-extract",
+                "relation": "defined_in",
+                "source_document_id": "statute-contract-extract",
+                "offset_start": 11960,
+                "offset_end": 12480,
+                "supporting_text": "74. Compensation for breach of contract where penalty stipulated for.—1[When a contract has \nbeen broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the \ncontract contains any other stipulation "
+              }
+            ],
+            "retrieved_chunk_id": "statute-contract-extract__c0011",
+            "retrieved_document_id": "statute-contract-extract",
+            "blocked_by_filter_reason": null
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-2438a5933b0f5db1"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-2438a5933b0f5db1",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-2438a5933b0f5db1",
+                "offset_start": 48483,
+                "offset_end": 48725,
+                "supporting_text": "Dave submitted that it is settled law that for the breach of contract provisions of Section 74 of the Contract Act would be applicable and compensation / damages could be awarded only if the loss is suffered because of the breach of contrac"
+              }
+            ],
+            "retrieved_chunk_id": null,
+            "retrieved_document_id": "sc-2438a5933b0f5db1",
+            "blocked_by_filter_reason": "Target record excluded by active court/decision_date_to/document_type filter."
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-26aa2adfaf277f30"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-26aa2adfaf277f30",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-26aa2adfaf277f30",
+                "offset_start": 2933,
+                "offset_end": 3149,
+                "supporting_text": "In the view of the High Court, to forfeiture of a sum deposited by way of security for due performance of a contract, where the amount forfeited is not unreasonable, Section 74 of the Contract Act has no application."
+              }
+            ],
+            "retrieved_chunk_id": null,
+            "retrieved_document_id": "sc-26aa2adfaf277f30",
+            "blocked_by_filter_reason": "Target record excluded by active court/decision_date_to/document_type filter."
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-796c056cd27c4167"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-796c056cd27c4167",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-796c056cd27c4167",
+                "offset_start": 23087,
+                "offset_end": 23323,
+                "supporting_text": "Section 74 of the Indian Contract Act deals with the measure of damages in two classes of cases (i) where the contract names a sum to be paid in case of breach and ii) where the contract contains any other stipulation by way of penalty."
+              }
+            ],
+            "retrieved_chunk_id": null,
+            "retrieved_document_id": "sc-796c056cd27c4167",
+            "blocked_by_filter_reason": "Target record excluded by active court/decision_date_to/document_type filter."
+          },
+          {
+            "nodes": [
+              "STATUTE_SECTION::ContractAct_S74",
+              "DOC::sc-7e4e483983b04ca5"
+            ],
+            "relations": [
+              {
+                "from": "STATUTE_SECTION::ContractAct_S74",
+                "to": "DOC::sc-7e4e483983b04ca5",
+                "relation": "cited_by_judgment",
+                "source_document_id": "sc-7e4e483983b04ca5",
+                "offset_start": 10296,
+                "offset_end": 10449,
+                "supporting_text": "Section 74 of the Contract Act provides: \"When a contract has been broken, if a sum is named in the contract as the amount to be paid in case\n\n(1) A.I.R."
+              }
+            ],
+            "retrieved_chunk_id": null,
+            "retrieved_document_id": "sc-7e4e483983b04ca5",
+            "blocked_by_filter_reason": "Target record excluded by active court/decision_date_to/document_type filter."
+          }
+        ],
+        "contribution_note": "GraphRAG examined 15 path(s); no additional unseen passages cleared active filters.",
+        "answer": {
+          "query": "In the supplied Indian Contract Act extract, what compensation does Section 74 describe when a contract names a penalty or a sum payable on breach?",
+          "method": "hybrid_graph_on",
+          "abstained": false,
+          "abstention_reason": null,
+          "answer_text": "Limiting/qualifying point: Compensation for breach of contract where penalty stipulated for.—1[When a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the contract contains any other stipulation by way of penalty, the party complaining of the breach is entitled, whether or not actual damage or loss is proved to have been caused thereby, to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named or, as the case may [statute-contract-extract | statute-contract-extract__c0011] The ship does not sail on the first of January, and B, after being in consequence detained in Calcutta for some time and thereby put to some expense, proceeds to Sydney in another vessel, and, in consequence, arriving too late in Sydney, loses a sum of money. [statute-contract-extract | statute-contract-extract__c0011] party who suffers by such breach is entitled to receive, from the party who has broken the contract, compensation for any loss or damage caused to him thereby, which naturally arose in the usual course of things from such breach, or which the parties knew, when they made the contract, to be likely to result from the breach of it. [statute-contract-extract | statute-contract-extract__c0002] B is entitled to claim compensation for the damage which he has sustained through the non-fulfilment of the contract. [CHAPTER VII.—SALES OF GOODS.] Rep.by the Indian Sale of Goods Act, 1930 (3 of 1930), s. [statute-contract-extract | statute-contract-extract__c0015] Explanation.—In estimating the loss or damage arising from a breach of contract, the means which existed of remedying the inconvenience caused by the non-performance of the contract must be taken into account. [statute-contract-extract | statute-contract-extract__c0002]",
+          "statements": [
+            {
+              "sentence": "Compensation for breach of contract where penalty stipulated for.—1[When a contract has been broken, if a sum is named in the contract as the amount to be paid in case of such breach, or if the contract contains any other stipulation by way of penalty, the party complaining of the breach is entitled, whether or not actual damage or loss is proved to have been caused thereby, to receive from the party who has broken the contract reasonable compensation not exceeding the amount so named or, as the case may",
+              "role": "limiting_or_opposing",
+              "chunk_id": "statute-contract-extract__c0011",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 11209,
+              "offset_end": 12479,
+              "page_numbers": [
+                31
+              ]
+            },
+            {
+              "sentence": "The ship does not sail on the first of January, and B, after being in consequence detained in Calcutta for some time and thereby put to some expense, proceeds to Sydney in another vessel, and, in consequence, arriving too late in Sydney, loses a sum of money.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0011",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 11209,
+              "offset_end": 12479,
+              "page_numbers": [
+                31
+              ]
+            },
+            {
+              "sentence": "party who suffers by such breach is entitled to receive, from the party who has broken the contract, compensation for any loss or damage caused to him thereby, which naturally arose in the usual course of things from such breach, or which the parties knew, when they made the contract, to be likely to result from the breach of it.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0002",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 2099,
+              "offset_end": 3376,
+              "page_numbers": [
+                29
+              ]
+            },
+            {
+              "sentence": "B is entitled to claim compensation for the damage which he has sustained through the non-fulfilment of the contract. [CHAPTER VII.—SALES OF GOODS.] Rep.by the Indian Sale of Goods Act, 1930 (3 of 1930), s.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0015",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 15201,
+              "offset_end": 16447,
+              "page_numbers": [
+                32
+              ]
+            },
+            {
+              "sentence": "Explanation.—In estimating the loss or damage arising from a breach of contract, the means which existed of remedying the inconvenience caused by the non-performance of the contract must be taken into account.",
+              "role": "supporting",
+              "chunk_id": "statute-contract-extract__c0002",
+              "document_id": "statute-contract-extract",
+              "title": "Indian Contract Act, 1872 - supplied pages 29-32",
+              "offset_start": 2099,
+              "offset_end": 3376,
+              "page_numbers": [
+                29
+              ]
+            }
+          ],
+          "used_chunk_ids": [
+            "statute-contract-extract__c0011",
+            "statute-contract-extract__c0002",
+            "statute-contract-extract__c0015"
+          ],
+          "used_document_ids": [
+            "statute-contract-extract"
+          ],
+          "synthesis_method": "extractive_sentence_selection_with_limiting_contrast"
+        }
+      }
+    }
+  ]
+}

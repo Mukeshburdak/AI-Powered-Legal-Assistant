@@ -1,0 +1,226 @@
+{
+  "processed_documents_count": 9,
+  "processed_documents": [
+    {
+      "document_id": "statute-contract-extract-source",
+      "version_id": "download-snapshot",
+      "matter_id": "public_shared",
+      "source_file": "data/raw_pdfs/statute-contract_source_en.pdf",
+      "pages": [
+        31
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 15
+    },
+    {
+      "document_id": "statute-contract-source-hi",
+      "version_id": "download-snapshot",
+      "matter_id": "public_shared",
+      "source_file": "data/raw_pdfs/statute_contract_source_hi.pdf",
+      "pages": [
+        2
+      ],
+      "extraction_methods": [
+        "ocr"
+      ],
+      "entity_count": 0
+    },
+    {
+      "document_id": "controlled-ocr-en",
+      "version_id": "v1",
+      "matter_id": "public_shared",
+      "source_file": "data/raw_pdfs/controlled_ocr_en_scan.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "ocr"
+      ],
+      "entity_count": 2
+    },
+    {
+      "document_id": "controlled-ocr-hi",
+      "version_id": "v1",
+      "matter_id": "public_shared",
+      "source_file": "data/raw_pdfs/controlled_ocr_hi_scan.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "ocr"
+      ],
+      "entity_count": 2
+    },
+    {
+      "document_id": "matter-a-petition",
+      "version_id": "v1",
+      "matter_id": "matter-a",
+      "source_file": "data/matters/matter-a/petition.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 10
+    },
+    {
+      "document_id": "matter-a-response",
+      "version_id": "v1",
+      "matter_id": "matter-a",
+      "source_file": "data/matters/matter-a/response_v1.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 8
+    },
+    {
+      "document_id": "matter-a-response",
+      "version_id": "v2",
+      "matter_id": "matter-a",
+      "source_file": "data/matters/matter-a/response_v2.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 10
+    },
+    {
+      "document_id": "matter-b-note",
+      "version_id": "v1",
+      "matter_id": "matter-b",
+      "source_file": "data/matters/matter-b/private_note.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 8
+    },
+    {
+      "document_id": "matter-b-response",
+      "version_id": "v1",
+      "matter_id": "matter-b",
+      "source_file": "data/matters/matter-b/response.pdf",
+      "pages": [
+        1
+      ],
+      "extraction_methods": [
+        "native_pdf"
+      ],
+      "entity_count": 7
+    }
+  ],
+  "extracted_pages_count": 9,
+  "ocr_execution_times": [
+    {
+      "document_id": "statute-contract-source-hi",
+      "source_file": "data/raw_pdfs/statute_contract_source_hi.pdf",
+      "page_number": 2,
+      "language": "hi",
+      "ocr_time_sec": 68.5929,
+      "char_count": 2780,
+      "box_count": 55
+    },
+    {
+      "document_id": "controlled-ocr-en",
+      "source_file": "data/raw_pdfs/controlled_ocr_en_scan.pdf",
+      "page_number": 1,
+      "language": "en",
+      "ocr_time_sec": 16.3854,
+      "char_count": 318,
+      "box_count": 7
+    },
+    {
+      "document_id": "controlled-ocr-hi",
+      "source_file": "data/raw_pdfs/controlled_ocr_hi_scan.pdf",
+      "page_number": 1,
+      "language": "hi",
+      "ocr_time_sec": 24.4881,
+      "char_count": 307,
+      "box_count": 11
+    }
+  ],
+  "ocr_cer": {
+    "micro_raw_cer": 0.057416,
+    "macro_raw_cer": 0.058162,
+    "micro_normalized_cer": 0.0528,
+    "macro_normalized_cer": 0.053577,
+    "total_raw_edits": 36,
+    "total_raw_reference_chars": 627,
+    "total_normalized_edits": 33,
+    "total_normalized_reference_chars": 625
+  },
+  "ocr_document_metrics": [
+    {
+      "document_id": "controlled-ocr-en",
+      "language": "en",
+      "raw_cer": 0.015674,
+      "normalized_cer": 0.009434,
+      "critical_token_checks": {
+        "invoice_ref_OCR-2026-004": true,
+        "amount_80,000": true,
+        "amount_480,000": true,
+        "negation_not": true
+      }
+    },
+    {
+      "document_id": "controlled-ocr-hi",
+      "language": "hi",
+      "raw_cer": 0.100649,
+      "normalized_cer": 0.09772,
+      "critical_token_checks": {
+        "invoice_ref_OCR-2026-004": false,
+        "amount_80,000": false,
+        "amount_4,80,000": false,
+        "negation_nahin": true
+      }
+    }
+  ],
+  "entity_counts": {
+    "total": 62,
+    "by_label": {
+      "ORGANIZATION": 21,
+      "AMOUNT": 25,
+      "LEGAL_REFERENCE": 2,
+      "DATE": 11,
+      "PERSON": 3
+    }
+  },
+  "duplicate_detection": {
+    "intentional_pair_detected": true,
+    "sha256": "99f550c80981edcd063bc82d2a4fcb434e3257a435ed76bdda7ca1115752b74e",
+    "byte_size": 1844543,
+    "aliases": [
+      "data/raw_pdfs/statute_contract_source_hi.pdf",
+      "data/raw_pdfs/statute_contract_source_hi_duplicate.pdf"
+    ]
+  },
+  "version_management_test": {
+    "ok": true,
+    "v1_active_before": "v1",
+    "v1_cited_text_after_switch": "It states that INR 480,000 was paid on\n28 March 2026.",
+    "is_superseded_after_switch": true,
+    "superseded_notice": "Note: citation points to original v1 (response_v1.pdf); newer active copy v2 (response_v2.pdf) exists.",
+    "v2_text_contains_30_march": true,
+    "restored_active_at_start": "v1"
+  },
+  "corpus_chunking": {
+    "records_processed": 244,
+    "total_source_words": 1000000,
+    "total_chunks": 5935,
+    "offset_reconstruction_mismatches": 0,
+    "chunk_size": 1200,
+    "chunk_overlap": 200,
+    "output_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\indexes\\corpus_chunks.jsonl"
+  },
+  "failed_processing_cases": []
+}

@@ -1,0 +1,44 @@
+{
+  "corpus_coverage": {
+    "bm25_records": 244,
+    "dense_records": 244,
+    "total_chunks": 5935,
+    "total_words": 1000000
+  },
+  "configuration": {
+    "dense_model_name": "BAAI/bge-small-en-v1.5",
+    "normalize_embeddings": true,
+    "hybrid_method": "Reciprocal Rank Fusion (RRF)",
+    "rrf_k": 60,
+    "bm25_weight": 0.5,
+    "dense_weight": 0.5,
+    "candidate_pool_k": 40,
+    "petition_derived_q10": "Does a disputed no-dues certificate or full-and-final settlement prevent further payment claims or arbitration?",
+    "passage_overlap_rule": "same document_id and sha256, overlap >= min(100 chars, 20% of reference span), deduplicated per reference"
+  },
+  "query_timings_sec": {
+    "bm25": 0.3661,
+    "dense": 15.5221,
+    "hybrid": 0.9309
+  },
+  "aggregate_metrics": {
+    "bm25": {
+      "document_recall@5": 0.85,
+      "document_mrr@5": 0.85,
+      "passage_recall@5": 0.7,
+      "passage_mrr@5": 0.6
+    },
+    "dense": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.883333,
+      "passage_recall@5": 0.75,
+      "passage_mrr@5": 0.558333
+    },
+    "hybrid": {
+      "document_recall@5": 0.85,
+      "document_mrr@5": 0.833333,
+      "passage_recall@5": 0.6,
+      "passage_mrr@5": 0.6
+    }
+  }
+}

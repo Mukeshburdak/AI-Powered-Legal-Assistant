@@ -1,0 +1,47 @@
+{
+  "active_version_id": "v2",
+  "active_filename": "response_v2.pdf",
+  "active_sha256": "a4abdfb3a28f40dd441ed14263168b3a2fb56f39fe1cea1ce2ea2cf7f15fb9b6",
+  "v1_citation": {
+    "document_id": "matter-a-response",
+    "cited_version_id": "v1",
+    "active_version_id": "v2",
+    "is_superseded": true,
+    "superseded_notice": "Note: citation points to original v1 (response_v1.pdf); newer active copy v2 (response_v2.pdf) exists.",
+    "matter_id": "matter-a",
+    "filename": "response_v1.pdf",
+    "source_file": "data/matters/matter-a/response_v1.pdf",
+    "page": 1,
+    "offset_start": 307,
+    "offset_end": 360,
+    "cited_text": "It states that INR 480,000 was paid on\n28 March 2026."
+  },
+  "v2_citation": {
+    "document_id": "matter-a-response",
+    "cited_version_id": "v2",
+    "active_version_id": "v2",
+    "is_superseded": false,
+    "superseded_notice": null,
+    "matter_id": "matter-a",
+    "filename": "response_v2.pdf",
+    "source_file": "data/matters/matter-a/response_v2.pdf",
+    "page": 1,
+    "offset_start": 307,
+    "offset_end": 360,
+    "cited_text": "It states that INR 480,000 was paid on\n30 March 2026."
+  },
+  "all_versions": [
+    {
+      "version_id": "v1",
+      "filename": "response_v1.pdf",
+      "is_active": false,
+      "sha256": "8a8354cf5f82b2c6b5f59548609221e725e9046acfb9c548b19836cb289c81f5"
+    },
+    {
+      "version_id": "v2",
+      "filename": "response_v2.pdf",
+      "is_active": true,
+      "sha256": "a4abdfb3a28f40dd441ed14263168b3a2fb56f39fe1cea1ce2ea2cf7f15fb9b6"
+    }
+  ]
+}

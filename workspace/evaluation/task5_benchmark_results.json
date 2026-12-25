@@ -1,0 +1,149 @@
+{
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 23 Model 104 Stepping 1, AuthenticAMD",
+    "cpu_count_logical": 16,
+    "cpu_count_physical": 8,
+    "total_system_ram_gib": 15.34,
+    "python_version": "3.12.0rc3",
+    "torch_version": "2.16.0+cpu",
+    "cuda_available": false,
+    "faiss_version": "1.16.1",
+    "memory_measurement_method": "psutil.Process().memory_info() -> rss_mib and Windows peak_wset_mib"
+  },
+  "corpus": {
+    "indexed_records": 244,
+    "total_chunks": 5935,
+    "word_count_approx": 1000000,
+    "model_name": "BAAI/bge-small-en-v1.5",
+    "cache_key": "5e2175c50f74bd8b1a08b25d37506346637fea42cee325fd7689c97a6ed9de5d",
+    "cache_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\cache\\public_shared\\dense_faiss_cache",
+    "query_count": 10
+  },
+  "before_optimization": {
+    "index_build_mode": "full_uncached_encode_from_corpus_chunks (force_rebuild=True)",
+    "index_build_sec": 922.8548,
+    "cold_index_load_ms": 198.927,
+    "index_build_memory": {
+      "rss_mib": 635.86,
+      "peak_wset_mib": 1044.98
+    },
+    "query_stage_note": "Cold lazy-load on Q01 + live CPU inference on Q02-Q10",
+    "query_latency": {
+      "per_query_ms": [
+        441.377,
+        82.73,
+        82.699,
+        83.626,
+        85.961,
+        86.882,
+        80.294,
+        78.865,
+        82.095,
+        82.28
+      ],
+      "total_ms": 1186.809,
+      "mean_ms": 118.681,
+      "median_ms": 82.715,
+      "min_ms": 78.865,
+      "max_ms": 441.377
+    },
+    "query_warm_only_q02_to_q10": {
+      "per_query_ms": [
+        82.73,
+        82.699,
+        83.626,
+        85.961,
+        86.882,
+        80.294,
+        78.865,
+        82.095,
+        82.28
+      ],
+      "total_ms": 745.432,
+      "mean_ms": 82.826,
+      "median_ms": 82.699,
+      "min_ms": 78.865,
+      "max_ms": 86.882
+    },
+    "query_memory": {
+      "rss_mib": 596.42,
+      "peak_wset_mib": 1044.98
+    },
+    "quality": {
+      "document_recall@5": 1.0,
+      "document_mrr@5": 0.883333,
+      "passage_recall@5": 0.75,
+      "passage_mrr@5": 0.558333
+    }
+  },
+  "after_optimization": {
+    "index_load_mode": "validated_content_addressed_atomic_cache_hit (SHA-256 + dim + public_only)",
+    "validated_cache_load_sec": 0.2466,
+    "validated_cache_load_ms": 246.6,
+    "index_build_vs_cache_load_speedup_x": 3742.31,
+    "model_prewarm_ms": 282.635,
+    "warm_model_uncached_queries": {
+      "query_latency": {
+        "per_query_ms": [
+          123.082,
+          90.699,
+          86.457,
+          88.175,
+          86.133,
+          88.202,
+          85.991,
+          93.856,
+          94.682,
+          87.537
+        ],
+        "total_ms": 924.814,
+        "mean_ms": 92.481,
+        "median_ms": 88.189,
+        "min_ms": 85.991,
+        "max_ms": 123.082
+      },
+      "memory": {
+        "rss_mib": 600.62,
+        "peak_wset_mib": 1044.98
+      },
+      "quality": {
+        "document_recall@5": 1.0,
+        "document_mrr@5": 0.883333,
+        "passage_recall@5": 0.75,
+        "passage_mrr@5": 0.558333
+      }
+    },
+    "repeat_query_cache_hit": {
+      "query_latency": {
+        "per_query_ms": [
+          18.297,
+          17.43,
+          16.778,
+          18.179,
+          17.488,
+          17.215,
+          17.258,
+          17.395,
+          15.365,
+          18.586
+        ],
+        "total_ms": 173.991,
+        "mean_ms": 17.399,
+        "median_ms": 17.413,
+        "min_ms": 15.365,
+        "max_ms": 18.586
+      },
+      "memory": {
+        "rss_mib": 600.62,
+        "peak_wset_mib": 1044.98
+      },
+      "quality": {
+        "document_recall@5": 1.0,
+        "document_mrr@5": 0.883333,
+        "passage_recall@5": 0.75,
+        "passage_mrr@5": 0.558333
+      }
+    }
+  }
+}

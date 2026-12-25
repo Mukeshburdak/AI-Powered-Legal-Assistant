@@ -1,0 +1,30 @@
+[
+  {
+    "entity_id": "controlled-ocr-en:v1:p1:e0001",
+    "label": "AMOUNT",
+    "text": "INR 480,000",
+    "normalized_value": "INR 480000",
+    "start_char": 136,
+    "end_char": 147,
+    "document_id": "controlled-ocr-en",
+    "version_id": "v1",
+    "page_number": 1,
+    "extraction_method": "regex_rule",
+    "confidence": 0.99,
+    "language": "en"
+  },
+  {
+    "entity_id": "controlled-ocr-en:v1:p1:e0002",
+    "label": "AMOUNT",
+    "text": "INR 80,000",
+    "normalized_value": "INR 80000",
+    "start_char": 173,
+    "end_char": 183,
+    "document_id": "controlled-ocr-en",
+    "version_id": "v1",
+    "page_number": 1,
+    "extraction_method": "regex_rule",
+    "confidence": 0.99,
+    "language": "en"
+  }
+]

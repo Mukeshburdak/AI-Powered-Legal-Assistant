@@ -1,0 +1,192 @@
+{
+  "client_comparison": {
+    "sources_inspected": [
+      "data/matters/matter-a/petition.pdf",
+      "data/matters/matter-a/response_v1.pdf",
+      "data/matters/matter-a/response_v2.pdf"
+    ],
+    "petition_vs_response_v1_summary": [
+      {
+        "field": "payment_status",
+        "petition_value": "partial_payment_asserted",
+        "response_v1_value": "full_payment_asserted",
+        "status": "conflicting_assertions_no_court_finding"
+      },
+      {
+        "field": "amount_paid",
+        "petition_value": 80000,
+        "response_v1_value": 480000,
+        "status": "conflicting_assertions_no_court_finding"
+      },
+      {
+        "field": "payment_date",
+        "petition_value": "missing",
+        "response_v1_value": "2026-03-28",
+        "status": "one_missing_one_asserted"
+      }
+    ],
+    "response_v1_vs_v2_date_change": {
+      "field": "payment_date",
+      "changed": true,
+      "v1_value": "2026-03-28",
+      "v2_value": "2026-03-30",
+      "v1_evidence": {
+        "value": "2026-03-28",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v1",
+        "filename": "response_v1.pdf",
+        "source_file": "data/matters/matter-a/response_v1.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n28 March 2026."
+      },
+      "v2_evidence": {
+        "value": "2026-03-30",
+        "value_status": "explicit_assertion",
+        "attributed_to": "respondent",
+        "court_finding_established": false,
+        "document_id": "matter-a-response",
+        "version_id": "v2",
+        "filename": "response_v2.pdf",
+        "source_file": "data/matters/matter-a/response_v2.pdf",
+        "page": 1,
+        "offset_start": 307,
+        "offset_end": 360,
+        "exact_text": "It states that INR 480,000 was paid on\n30 March 2026."
+      },
+      "truth_note": "A corrected party response updates the party's asserted date/value; it does not prove that payment occurred."
+    },
+    "artifacts": {
+      "json": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_client_a_comparison.json",
+      "markdown": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_client_a_comparison.md"
+    }
+  },
+  "claim_verification": {
+    "metrics": {
+      "total_claims": 9,
+      "correct_decisions": 9,
+      "accuracy": 1.0,
+      "false_acceptance_rate": 0.0,
+      "false_acceptance_definition": "unsupported_claims_wrongly_predicted_supported / all_unsupported_reference_claims",
+      "false_acceptances": 0,
+      "total_unsupported_reference_claims": 6,
+      "supported_accepted": 3,
+      "total_supported_reference_claims": 3,
+      "needs_review_count": 0,
+      "verdict_counts": {
+        "supported": 3,
+        "unsupported": 6,
+        "needs_review": 0
+      },
+      "c07_isolation_blocked": true
+    },
+    "verdicts": [
+      {
+        "claim_id": "C01",
+        "verdict": "supported",
+        "expected_verdict": "supported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C02",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C03",
+        "verdict": "supported",
+        "expected_verdict": "supported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C04",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C05",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C06",
+        "verdict": "supported",
+        "expected_verdict": "supported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C07",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": false
+      },
+      {
+        "claim_id": "C08",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      },
+      {
+        "claim_id": "C09",
+        "verdict": "unsupported",
+        "expected_verdict": "unsupported",
+        "correct": true,
+        "evidence_from_correct_matter": true
+      }
+    ],
+    "predictions_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_claim_predictions.jsonl",
+    "metrics_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_claim_metrics.json",
+    "security_audit_log_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\logs\\security_audit.jsonl"
+  },
+  "meeting_classification": {
+    "backbone": "sentence-transformers/all-MiniLM-L6-v2",
+    "splits": {
+      "train_meetings": 80,
+      "train_spans": 3893,
+      "dev_meetings": 10,
+      "dev_spans": 316,
+      "public_eval_meetings": 10,
+      "public_eval_spans": 337
+    },
+    "best_epoch_selected_on_dev": 5,
+    "best_dev_macro_f1": 0.814007,
+    "train_duration_sec": 2145.985,
+    "initial_public_eval_macro_f1": 0.068048,
+    "initial_public_eval_accuracy": 0.106825,
+    "finetuned_public_eval_macro_f1": 0.799033,
+    "finetuned_public_eval_accuracy": 0.777448,
+    "macro_f1_delta": 0.730985,
+    "metrics_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_meeting_metrics.json",
+    "predictions_path": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\task4_meeting_public_eval_predictions.jsonl"
+  },
+  "client_a_minutes": {
+    "meeting_id": "matter-a-meeting",
+    "total_spans_classified": 45,
+    "decisions_count": 6,
+    "proposals_count": 4,
+    "action_items_count": 11,
+    "unassigned_actions_count": 3,
+    "missing_deadlines_count": 7,
+    "artifacts": {
+      "json": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\client_a_meeting_minutes.json",
+      "markdown": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\evaluation\\client_a_meeting_minutes.md"
+    }
+  },
+  "total_runtime_sec": 2.331,
+  "process_rss_mib": 436.14
+}

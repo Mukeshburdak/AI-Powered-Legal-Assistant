@@ -1,0 +1,179 @@
+{
+  "ablation_variable": "Inclusion vs exclusion of BM25-mined hard negatives during fine-tuning (all hyperparameters/seed fixed)",
+  "validation_pair_count": 24,
+  "validation_results": {
+    "pretrained_zero_shot_mrr@5": 1.0,
+    "with_hard_negatives": {
+      "config": {
+        "base_model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        "seed": 42,
+        "epochs": 4,
+        "batch_size": 8,
+        "learning_rate": 2e-05,
+        "max_length": 384,
+        "warmup_ratio": 0.1
+      },
+      "train_pair_count": 56,
+      "val_pair_count": 24,
+      "epoch_logs": [
+        {
+          "epoch": 1,
+          "train_bce_loss": 0.163894,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 2,
+          "train_bce_loss": 0.109598,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 3,
+          "train_bce_loss": 0.059221,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 4,
+          "train_bce_loss": 0.015747,
+          "val_mrr@5": 1.0
+        }
+      ],
+      "final_train_loss": 0.015747,
+      "final_val_mrr@5": 1.0,
+      "duration_sec": 89.749,
+      "process_rss_mib": 879.96,
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\ablation_val_with_hard_neg",
+      "checkpoint_sha256": {
+        "model.safetensors": "6fbbaf39c0a577789c3fb32bc5d61870dcf55cc8923f84dddf7e0a07b2adf3c8",
+        "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+      }
+    },
+    "without_hard_negatives": {
+      "config": {
+        "base_model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        "seed": 42,
+        "epochs": 4,
+        "batch_size": 8,
+        "learning_rate": 2e-05,
+        "max_length": 384,
+        "warmup_ratio": 0.1
+      },
+      "train_pair_count": 28,
+      "val_pair_count": 24,
+      "epoch_logs": [
+        {
+          "epoch": 1,
+          "train_bce_loss": 0.028599,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 2,
+          "train_bce_loss": 0.001338,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 3,
+          "train_bce_loss": 0.00179,
+          "val_mrr@5": 1.0
+        },
+        {
+          "epoch": 4,
+          "train_bce_loss": 0.000619,
+          "val_mrr@5": 1.0
+        }
+      ],
+      "final_train_loss": 0.000619,
+      "final_val_mrr@5": 1.0,
+      "duration_sec": 46.385,
+      "process_rss_mib": 1050.42,
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\ablation_val_without_hard_neg",
+      "checkpoint_sha256": {
+        "model.safetensors": "a8c2f60142a0f9422efb9baf06985690174b8a60bbe72d6f16644efd9ca5ad33",
+        "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+      }
+    }
+  },
+  "preferred_configuration": "finetuned_with_hard_negatives",
+  "selection_reason": "Selected 'with_hard_negatives' on held-out validation MRR@5 (1.0000 >= 1.0000; pretrained zero-shot=1.0000).",
+  "frozen_final_training": {
+    "with_hard_negatives": {
+      "config": {
+        "base_model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        "seed": 42,
+        "epochs": 4,
+        "batch_size": 8,
+        "learning_rate": 2e-05,
+        "max_length": 384,
+        "warmup_ratio": 0.1
+      },
+      "train_pair_count": 80,
+      "val_pair_count": 0,
+      "epoch_logs": [
+        {
+          "epoch": 1,
+          "train_bce_loss": 0.096993
+        },
+        {
+          "epoch": 2,
+          "train_bce_loss": 0.065132
+        },
+        {
+          "epoch": 3,
+          "train_bce_loss": 0.019898
+        },
+        {
+          "epoch": 4,
+          "train_bce_loss": 0.048309
+        }
+      ],
+      "final_train_loss": 0.048309,
+      "final_val_mrr@5": null,
+      "duration_sec": 118.249,
+      "process_rss_mib": 895.07,
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\reranker_with_hard_neg",
+      "checkpoint_sha256": {
+        "model.safetensors": "02f54716808b5b1e747533f05ad3f66ff57f9955547f81e62a393d1072a54e94",
+        "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+      }
+    },
+    "without_hard_negatives": {
+      "config": {
+        "base_model_name": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+        "seed": 42,
+        "epochs": 4,
+        "batch_size": 8,
+        "learning_rate": 2e-05,
+        "max_length": 384,
+        "warmup_ratio": 0.1
+      },
+      "train_pair_count": 40,
+      "val_pair_count": 0,
+      "epoch_logs": [
+        {
+          "epoch": 1,
+          "train_bce_loss": 0.014385
+        },
+        {
+          "epoch": 2,
+          "train_bce_loss": 0.002612
+        },
+        {
+          "epoch": 3,
+          "train_bce_loss": 0.001053
+        },
+        {
+          "epoch": 4,
+          "train_bce_loss": 0.000586
+        }
+      ],
+      "final_train_loss": 0.000586,
+      "final_val_mrr@5": null,
+      "duration_sec": 61.738,
+      "process_rss_mib": 895.59,
+      "checkpoint_dir": "C:\\Mukesh Burdak Academic\\IITK\\workspace\\models\\reranker_without_hard_neg",
+      "checkpoint_sha256": {
+        "model.safetensors": "30d7f3187ac2b37aa4f89b76f86fac5581b022bc2643742f9c7ab18113f08c8e",
+        "config.json": "4e4997f8467c0b0ce88342a1b682fffc7bb858ffd31465f9346d749dcc0b8bf9"
+      }
+    }
+  }
+}

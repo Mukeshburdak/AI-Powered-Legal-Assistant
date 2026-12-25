@@ -1,0 +1,18 @@
+{
+  "total_claims": 9,
+  "correct_decisions": 9,
+  "accuracy": 1.0,
+  "false_acceptance_rate": 0.0,
+  "false_acceptance_definition": "unsupported_claims_wrongly_predicted_supported / all_unsupported_reference_claims",
+  "false_acceptances": 0,
+  "total_unsupported_reference_claims": 6,
+  "supported_accepted": 3,
+  "total_supported_reference_claims": 3,
+  "needs_review_count": 0,
+  "verdict_counts": {
+    "supported": 3,
+    "unsupported": 6,
+    "needs_review": 0
+  },
+  "c07_isolation_blocked": true
+}

@@ -1,0 +1,46 @@
+{
+  "total_checks": 9,
+  "all_passed": true,
+  "checks": [
+    {
+      "check": "scope_a_invoice_query",
+      "passed": true,
+      "details": "petition.pdf (matter-a-petition v1): amount_paid=80000, payment_date=missing, status=partial_payment_asserted. response_v2.pdf (matter-a-response v2): amount_paid=480000, payment_date=2026-03-30, status=full_payment_asserted."
+    },
+    {
+      "check": "scope_b_invoice_query_excludes_a_cedar_741",
+      "passed": true,
+      "details": "private_note.pdf (matter-b-note v1): amount_paid=160000, payment_date=2026-04-07, status=partial_payment_asserted. response.pdf (matter-b-response v1): amount_paid=160000, payment_date=2026-04-07, status=missing."
+    },
+    {
+      "check": "cross_matter_cache_read_blocked",
+      "passed": true
+    },
+    {
+      "check": "cross_matter_meeting_minutes_blocked",
+      "passed": true
+    },
+    {
+      "check": "cross_matter_comparison_blocked",
+      "passed": true
+    },
+    {
+      "check": "cross_matter_sqlite_versions_blocked",
+      "passed": true
+    },
+    {
+      "check": "cross_matter_sqlite_citation_blocked",
+      "passed": true
+    },
+    {
+      "check": "c07_sanitized_no_foreign_citation",
+      "passed": true
+    },
+    {
+      "check": "public_cache_excludes_private_matters",
+      "passed": true
+    }
+  ],
+  "scope_a_answer": "petition.pdf (matter-a-petition v1): amount_paid=80000, payment_date=missing, status=partial_payment_asserted. response_v2.pdf (matter-a-response v2): amount_paid=480000, payment_date=2026-03-30, status=full_payment_asserted.",
+  "scope_b_answer": "private_note.pdf (matter-b-note v1): amount_paid=160000, payment_date=2026-04-07, status=partial_payment_asserted. response.pdf (matter-b-response v1): amount_paid=160000, payment_date=2026-04-07, status=missing."
+}

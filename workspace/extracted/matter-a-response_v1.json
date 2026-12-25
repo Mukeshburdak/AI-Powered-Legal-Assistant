@@ -1,0 +1,31 @@
+{
+  "document_category": "client_private_document",
+  "matter_id": "matter-a",
+  "version_id": "v1",
+  "sha256": "8a8354cf5f82b2c6b5f59548609221e725e9046acfb9c548b19836cb289c81f5",
+  "document_id": "matter-a-response",
+  "source_file": "data/matters/matter-a/response_v1.pdf",
+  "filename": "response_v1.pdf",
+  "language": "en",
+  "total_pdf_pages": 1,
+  "processed_pages": [
+    1
+  ],
+  "pages": [
+    {
+      "document_id": "matter-a-response",
+      "source_file": "data/matters/matter-a/response_v1.pdf",
+      "filename": "response_v1.pdf",
+      "page_number": 1,
+      "language": "en",
+      "text": "HORIZON ASSEMBLIES - RESPONSE V1\nSYNTHETIC ASSESSMENT DOCUMENT. Fictional parties and events; not a ﬁled court document.\nR1. Horizon Assemblies responds to Aster Components concerning purchase order PO-2026-17\nand invoice INV-2026-017 for INR 480,000.\nR2. The respondent says payment was completed in full. It states that INR 480,000 was paid on\n28 March 2026. It identiﬁes the payment reference as TXN-CEDAR-17.\nR3. The respondent says the no-dues certiﬁcate dated 29 March 2026 was signed voluntarily and\nended the payment dispute. It denies the allegation that the certiﬁcate was demanded under\npressure.\nR4. These are the respondent's assertions. This response contains no bank statement and\nrecords no court ﬁnding resolving the conﬂicting accounts.\nR5. Internal matter reference: A-CEDAR-741. This is the initial response version for the\nassessment.\n",
+      "char_count": 856,
+      "extraction_method": "native_pdf",
+      "native_char_count": 856,
+      "native_quality_ok": true,
+      "corruption_reasons": [],
+      "ocr_time_sec": null,
+      "ocr_boxes": []
+    }
+  ]
+}

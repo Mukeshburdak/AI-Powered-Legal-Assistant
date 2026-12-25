@@ -1,0 +1,30 @@
+[
+  {
+    "entity_id": "controlled-ocr-hi:v1:p1:e0001",
+    "label": "AMOUNT",
+    "text": "४,८०,००० रुपये",
+    "normalized_value": "INR 480000",
+    "start_char": 145,
+    "end_char": 159,
+    "document_id": "controlled-ocr-hi",
+    "version_id": "v1",
+    "page_number": 1,
+    "extraction_method": "regex_rule",
+    "confidence": 0.99,
+    "language": "hi"
+  },
+  {
+    "entity_id": "controlled-ocr-hi:v1:p1:e0002",
+    "label": "AMOUNT",
+    "text": "८०,००० रुपये",
+    "normalized_value": "INR 80000",
+    "start_char": 174,
+    "end_char": 186,
+    "document_id": "controlled-ocr-hi",
+    "version_id": "v1",
+    "page_number": 1,
+    "extraction_method": "regex_rule",
+    "confidence": 0.99,
+    "language": "hi"
+  }
+]

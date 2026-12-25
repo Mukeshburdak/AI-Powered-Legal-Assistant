@@ -1,0 +1,81 @@
+{
+  "sample_size": 2,
+  "aggregate": {
+    "micro_raw_cer": 0.057416,
+    "macro_raw_cer": 0.058162,
+    "micro_normalized_cer": 0.0528,
+    "macro_normalized_cer": 0.053577,
+    "total_raw_edits": 36,
+    "total_raw_reference_chars": 627,
+    "total_normalized_edits": 33,
+    "total_normalized_reference_chars": 625
+  },
+  "documents": [
+    {
+      "document_id": "controlled-ocr-en",
+      "language": "en",
+      "source_file": "data/raw_pdfs/controlled_ocr_en_scan.pdf",
+      "page": 1,
+      "raw_cer": 0.015674,
+      "raw_edits": {
+        "substitutions": 4,
+        "deletions": 1,
+        "insertions": 0,
+        "total_edits": 5,
+        "reference_chars": 319,
+        "predicted_chars": 318
+      },
+      "normalized_cer": 0.009434,
+      "normalized_edits": {
+        "substitutions": 3,
+        "deletions": 0,
+        "insertions": 0,
+        "total_edits": 3,
+        "reference_chars": 318,
+        "predicted_chars": 318
+      },
+      "normalization_rule": "Unicode NFC + collapse whitespace runs to single space, preserving all Hindi chars, negations, and numbers",
+      "critical_token_checks": {
+        "invoice_ref_OCR-2026-004": true,
+        "amount_80,000": true,
+        "amount_480,000": true,
+        "negation_not": true
+      },
+      "reference_text": "SYNTHETIC OCR EXERCISE\nThis is a controlled assessment page, not a court record.\nInvoice reference: OCR-2026-004. Total invoice amount: INR 480,000.\nThe amount received was INR 80,000. The invoice has NOT been fully paid.\nThe payment date is not recorded. Preserve the negation and the amounts when cleaning this page.\n",
+      "predicted_text": "SYNTHETIC OCR EXERCISE\nThis is a controlled assessment page, not a court record:\nInvoice reference: OCR-2026-004. Total invoice amount: INR 480,000.\nThe amount received was INR 80,000. The invoice has NOT been fully paid.\nThe payment date is not recorded: Preserve the negation and the amounts when cleaning this\npage:"
+    },
+    {
+      "document_id": "controlled-ocr-hi",
+      "language": "hi",
+      "source_file": "data/raw_pdfs/controlled_ocr_hi_scan.pdf",
+      "page": 1,
+      "raw_cer": 0.100649,
+      "raw_edits": {
+        "substitutions": 30,
+        "deletions": 1,
+        "insertions": 0,
+        "total_edits": 31,
+        "reference_chars": 308,
+        "predicted_chars": 307
+      },
+      "normalized_cer": 0.09772,
+      "normalized_edits": {
+        "substitutions": 30,
+        "deletions": 0,
+        "insertions": 0,
+        "total_edits": 30,
+        "reference_chars": 307,
+        "predicted_chars": 307
+      },
+      "normalization_rule": "Unicode NFC + collapse whitespace runs to single space, preserving all Hindi chars, negations, and numbers",
+      "critical_token_checks": {
+        "invoice_ref_OCR-2026-004": false,
+        "amount_80,000": false,
+        "amount_4,80,000": false,
+        "negation_nahin": true
+      },
+      "reference_text": "कृत्रिम ओसीआर अभ्यास\nयह केवल मूल्यांकन के लिए बनाया गया पृष्ठ है। यह किसी अदालत का दस्तावेज नहीं है।\nचालान संख्या: OCR-2026-004। कुल चालान राशि: 4,80,000 रुपये।\nप्राप्त राशि 80,000 रुपये है। चालान का पूरा भुगतान नहीं हुआ है।\nभुगतान की तारीख दर्ज नहीं है। पाठ साफ करते समय राशि और नहीं शब्द को सुरक्षित रखें।\n",
+      "predicted_text": "कृत्रिम ओसीआर अभ्यास\nयह केवल मूल्यांकन के लिए बनाया गया पृष्ठ है| यह किसी अदालत का दस्तावेज नहीं है|\nचालान संख्याः 0९ब-२0२६-००४| कुल चालान राशिः ४,८०,००० रुपये|\nप्राप्त राशि ८०,००० रुपये है| चालान का पूरा भुगतान नहीं हुआ है|\nभुगतान की तारीख दर्ज नहीं है| पाठ साफ करते समय राशि और नहीं शब्द को सुरक्षित रखें|"
+    }
+  ]
+}

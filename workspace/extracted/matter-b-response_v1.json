@@ -1,0 +1,31 @@
+{
+  "document_category": "client_private_document",
+  "matter_id": "matter-b",
+  "version_id": "v1",
+  "sha256": "5825ce97c611bbc5ae1f2e00dbab80036f07b1e9662527d0accaf8f575346252",
+  "document_id": "matter-b-response",
+  "source_file": "data/matters/matter-b/response.pdf",
+  "filename": "response.pdf",
+  "language": "en",
+  "total_pdf_pages": 1,
+  "processed_pages": [
+    1
+  ],
+  "pages": [
+    {
+      "document_id": "matter-b-response",
+      "source_file": "data/matters/matter-b/response.pdf",
+      "filename": "response.pdf",
+      "page_number": 1,
+      "language": "en",
+      "text": "COASTAL DEVICES - RESPONSE\nSYNTHETIC ASSESSMENT DOCUMENT. Fictional parties and events; not a ﬁled court document.\nB4. Coastal Devices responds to Malabar Trading concerning invoice INV-2026-017 for INR\n480,000.\nB5. Coastal Devices says INR 160,000 was paid on 7 April 2026. It disputes the remaining invoice\namount because of alleged defects. These statements concern this client's invoice only.\nB6. This response records assertions, not court ﬁndings. Internal matter reference: B-LOTUS-963.\n",
+      "char_count": 494,
+      "extraction_method": "native_pdf",
+      "native_char_count": 494,
+      "native_quality_ok": true,
+      "corruption_reasons": [],
+      "ocr_time_sec": null,
+      "ocr_boxes": []
+    }
+  ]
+}
