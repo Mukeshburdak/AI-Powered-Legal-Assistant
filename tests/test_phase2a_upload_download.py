@@ -1823,3 +1823,89 @@ def test_heartbeat_failure_and_lost_ownership_abort_upload_without_touching_reco
         assert v_stale is not None and v_stale.upload_status == "staging"
 
 
+def test_import_isolation_pdf_and_api_modules() -> None:
+    """Importing PDF validation, upload service, or FastAPI app must not load OCR/NER/retrieval/ML stacks."""
+    import json
+    import subprocess
+
+    script = """
+import json, sys
+sys.path.insert(0, %r)
+import vaidh.ingestion.pdf_validator
+import vaidh.api.document_service
+import vaidh.api.app
+
+forbidden = [
+    "rank_bm25",
+    "easyocr",
+    "spacy",
+    "torch",
+    "faiss",
+    "sentence_transformers",
+    "PIL",
+    "numpy",
+    "vaidh.ingestion.pipeline",
+    "vaidh.ingestion.ocr_engine",
+    "vaidh.ingestion.entity_extractor",
+    "vaidh.evaluation",
+    "vaidh.retrieval",
+]
+loaded = [m for m in forbidden if any(k == m or k.startswith(m + ".") for k in sys.modules)]
+print(json.dumps(loaded))
+""" % (str(REPO_ROOT / "src"))
+
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=30,
+    )
+    loaded = json.loads(proc.stdout.strip())
+    assert loaded == [], f"Unexpected transitive imports loaded: {loaded}"
+
+
+def test_lazy_package_exports_and_dir_compatibility() -> None:
+    """Lazy PEP 562 __init__ exports preserve __all__, dir(), AttributeError, and real package resolution."""
+    import importlib
+    import importlib.util
+
+    for pkg_name in ("vaidh.api", "vaidh.ingestion", "vaidh.evaluation", "vaidh.retrieval"):
+        pkg = importlib.import_module(pkg_name)
+        assert hasattr(pkg, "__all__") and len(pkg.__all__) > 0
+        pkg_dir = dir(pkg)
+        for sym in pkg.__all__:
+            assert sym in pkg_dir
+        with pytest.raises(AttributeError):
+            getattr(pkg, "_nonexistent_lazy_symbol_check_")
+
+    import vaidh.api as api_pkg
+    from vaidh.api import app as app_mod
+
+    assert api_pkg.create_app is app_mod.create_app
+
+    import vaidh.ingestion as ing_pkg
+    import vaidh.evaluation as eval_pkg
+
+    assert callable(ing_pkg.compute_sha256)
+    assert callable(eval_pkg.compute_cer)
+
+    # Full ingestion & retrieval symbols resolve identically when their optional runtime dependencies exist
+    if importlib.util.find_spec("numpy") is not None and importlib.util.find_spec("PIL") is not None:
+        from vaidh.ingestion import EasyOCREngine, LegalEntityExtractor, Task1Pipeline
+
+        assert EasyOCREngine is ing_pkg.EasyOCREngine
+        assert LegalEntityExtractor is ing_pkg.LegalEntityExtractor
+        assert Task1Pipeline is ing_pkg.Task1Pipeline
+
+    if importlib.util.find_spec("rank_bm25") is not None:
+        import vaidh.retrieval as ret_pkg
+        from vaidh.retrieval import BM25Retriever, EvidenceAnswerGenerator, HybridRetriever, SearchFilters
+
+        assert BM25Retriever is ret_pkg.BM25Retriever
+        assert HybridRetriever is ret_pkg.HybridRetriever
+        assert EvidenceAnswerGenerator is ret_pkg.EvidenceAnswerGenerator
+        assert SearchFilters is ret_pkg.SearchFilters
+
+
+
