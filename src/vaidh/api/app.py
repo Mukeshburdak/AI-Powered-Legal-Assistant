@@ -11,11 +11,13 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from vaidh.api.demo_seed import ensure_demo_workspace
 from vaidh.api.deps import (
@@ -25,8 +27,10 @@ from vaidh.api.deps import (
     get_current_user_session,
     get_db,
     get_runtime_config,
+    get_storage_backend,
     get_vaidh_settings,
 )
+from vaidh.api.document_service import prepare_authorized_download, upload_matter_document
 from vaidh.api.rate_limit import SlidingWindowRateLimiter
 from vaidh.api.schemas import (
     AuditEventResponse,
@@ -45,6 +49,7 @@ from vaidh.api.schemas import (
     RegisterDocumentVersionRequest,
     RegisterRequest,
     UpdateMatterRequest,
+    UploadedDocumentResponse,
     UserResponse,
 )
 from vaidh.config.runtime import RuntimeConfig
@@ -62,6 +67,7 @@ from vaidh.db.models import (
     UserSession,
 )
 from vaidh.db.session import create_db_engine, create_session_factory, run_migrations
+from vaidh.ingestion.pdf_validator import build_content_disposition
 from vaidh.security.authz import record_db_audit, require_matter_access, require_org_membership
 from vaidh.security.isolation import ClientIsolationError
 from vaidh.security.passwords import PasswordPolicyError, hash_password, verify_dummy_password, verify_password
@@ -71,6 +77,8 @@ from vaidh.security.sessions import (
     revoke_session,
     revoke_session_by_raw_token,
 )
+from vaidh.storage.base import ObjectStorageBackend
+from vaidh.storage.factory import create_storage_backend
 
 logger = logging.getLogger("vaidh.api")
 
@@ -164,11 +172,37 @@ def _list_user_orgs(db: Session, user_id: str) -> list[OrganizationSummary]:
     ]
 
 
+def _is_document_upload_path(path: str) -> bool:
+    return path.startswith("/api/v1/matters/") and path.endswith("/documents/upload")
+
+
+class _UploadPayloadTooLargeError(Exception):
+    """Raised while streaming multipart upload bytes past the envelope limit."""
+
+
+def _install_bounded_upload_receive(request: Request, *, max_total_bytes: int) -> None:
+    original_receive = request._receive
+    bytes_seen = 0
+
+    async def _bounded_receive():
+        nonlocal bytes_seen
+        message = await original_receive()
+        if message.get("type") == "http.request":
+            body = message.get("body", b"")
+            bytes_seen += len(body)
+            if bytes_seen > max_total_bytes:
+                raise _UploadPayloadTooLargeError()
+        return message
+
+    request._receive = _bounded_receive
+
+
 def create_app(
     runtime_config: RuntimeConfig | None = None,
     settings: VaidhSettings | None = None,
     *,
     auto_migrate: bool = True,
+    storage_backend: ObjectStorageBackend | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
     rt = runtime_config or RuntimeConfig.from_env(cfg.paths.project_root)
@@ -201,6 +235,7 @@ def create_app(
     app.state.vaidh_settings = cfg
     app.state.db_engine = engine
     app.state.session_factory = session_factory
+    app.state.storage_backend = storage_backend or create_storage_backend(rt)
     app.state.bm25_retriever = None
     app.state.bm25_lock = threading.Lock()
     app.state.auth_rate_limiter = SlidingWindowRateLimiter(
@@ -220,10 +255,16 @@ def create_app(
     @app.middleware("http")
     async def _security_and_body_limit_middleware(request: Request, call_next):
         if request.method.upper() in {"POST", "PUT", "PATCH"}:
+            is_upload = _is_document_upload_path(request.url.path)
             raw_cl = request.headers.get("content-length")
+            max_allowed = (
+                (rt.max_upload_file_bytes + rt.max_upload_multipart_overhead_bytes)
+                if is_upload
+                else rt.max_request_body_bytes
+            )
             if raw_cl is not None:
                 try:
-                    if int(raw_cl) > rt.max_request_body_bytes:
+                    if int(raw_cl) > max_allowed:
                         return JSONResponse(
                             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
                             content={"detail": "Request payload exceeds maximum allowed size."},
@@ -233,17 +274,18 @@ def create_app(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         content={"detail": "Invalid Content-Length header."},
                     )
-            body_chunks: list[bytes] = []
-            total = 0
-            async for chunk in request.stream():
-                total += len(chunk)
-                if total > rt.max_request_body_bytes:
-                    return JSONResponse(
-                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                        content={"detail": "Request payload exceeds maximum allowed size."},
-                    )
-                body_chunks.append(chunk)
-            request._body = b"".join(body_chunks)
+            if not is_upload:
+                body_chunks: list[bytes] = []
+                total = 0
+                async for chunk in request.stream():
+                    total += len(chunk)
+                    if total > rt.max_request_body_bytes:
+                        return JSONResponse(
+                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                            content={"detail": "Request payload exceeds maximum allowed size."},
+                        )
+                    body_chunks.append(chunk)
+                request._body = b"".join(body_chunks)
 
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -865,6 +907,134 @@ def create_app(
             sha256=ver.sha256,
             is_active=ver.is_active,
             created_at=ver.created_at,
+        )
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/upload",
+        response_model=UploadedDocumentResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_matter_pdf(
+        matter_id: str,
+        request: Request,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> UploadedDocumentResponse:
+        user, _ = auth
+        # Enforce matter membership/RBAC before parsing any multipart stream or opening temp files
+        try:
+            await run_in_threadpool(
+                require_matter_access,
+                db,
+                user_id=user.id,
+                matter_id=matter_id,
+                min_role="editor",
+                demo_mode=runtime.demo_mode,
+            )
+        except ClientIsolationError as exc:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+
+        content_type_header = (request.headers.get("content-type") or "").strip().lower()
+        if not content_type_header.startswith("multipart/form-data"):
+            raise HTTPException(
+                status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                detail="Content-Type must be 'multipart/form-data'.",
+            )
+
+        max_envelope_bytes = runtime.max_upload_file_bytes + runtime.max_upload_multipart_overhead_bytes
+        _install_bounded_upload_receive(request, max_total_bytes=max_envelope_bytes)
+
+        form = None
+        try:
+            try:
+                form = await request.form(
+                    max_files=runtime.max_upload_multipart_files,
+                    max_fields=runtime.max_upload_multipart_fields,
+                    max_part_size=runtime.max_upload_field_bytes,
+                )
+            except _UploadPayloadTooLargeError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                    detail="Upload request body exceeds maximum allowed size.",
+                ) from exc
+
+            upload_obj = form.get("file")
+            if not isinstance(upload_obj, StarletteUploadFile):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Missing required PDF 'file' field.",
+                )
+
+            extra_files = [
+                k for k, v in form.multi_items() if isinstance(v, StarletteUploadFile) and k != "file"
+            ]
+            if extra_files or len(form.getlist("file")) != 1:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Exactly one PDF file upload under 'file' is permitted.",
+                )
+
+            def _opt_str(key: str, default: str | None = None) -> str | None:
+                val = form.get(key)
+                if val is None:
+                    return default
+                if not isinstance(val, str):
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=f"Form field '{key}' must be text.",
+                    )
+                return val
+
+            title_val = _opt_str("title", None)
+            doc_key_val = _opt_str("document_key", None)
+            doc_type_val = _opt_str("document_type", "client_document") or "client_document"
+
+            return await run_in_threadpool(
+                upload_matter_document,
+                db,
+                storage=storage,
+                runtime=runtime,
+                user=user,
+                matter_id=matter_id,
+                upload_file=upload_obj,
+                title=title_val,
+                document_key=doc_key_val,
+                document_type=doc_type_val,
+            )
+        finally:
+            if form is not None:
+                await form.close()
+
+    @app.get("/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/download")
+    def download_document_version(
+        matter_id: str,
+        document_id: str,
+        version_id: str,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> StreamingResponse:
+        user, _ = auth
+        stream, byte_size, filename, media_type = prepare_authorized_download(
+            db,
+            storage=storage,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+            version_id=version_id,
+        )
+        return StreamingResponse(
+            stream,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": build_content_disposition(filename),
+                "Content-Length": str(byte_size),
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
     @app.get("/api/v1/matters/{matter_id}/documents/{document_id}/versions", response_model=list[DocumentVersionResponse])

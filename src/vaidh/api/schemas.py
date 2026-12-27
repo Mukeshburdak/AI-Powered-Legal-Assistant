@@ -125,6 +125,30 @@ class DocumentVersionResponse(BaseModel):
     created_at: datetime
 
 
+class UploadedDocumentResponse(BaseModel):
+    """Sanitized API response for persisted PDF upload (never exposes object_key or host paths)."""
+
+    document_id: str
+    version_id: str
+    matter_id: str
+    organization_id: str
+    document_key: str
+    title: str
+    document_type: str
+    version_label: str
+    filename: str
+    mime_type: str
+    sha256: str
+    byte_size: int
+    page_count: int
+    storage_backend: str
+    upload_status: str
+    processing_status: str
+    is_active: bool
+    uploaded_by_user_id: str | None
+    created_at: datetime
+
+
 class CreateCitationRequest(BaseModel):
     citation_key: str = Field(min_length=1, max_length=160)
     document_id: str = Field(min_length=1, max_length=36)

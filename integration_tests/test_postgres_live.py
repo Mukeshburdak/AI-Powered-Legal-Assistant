@@ -20,8 +20,11 @@ if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from vaidh.api.app import create_app
+from vaidh.api.document_service import reconcile_staging_uploads
 from vaidh.config.runtime import RuntimeConfig
+from vaidh.db.models import Document, DocumentVersion, SecurityAuditEvent
 from vaidh.db.session import create_db_engine, run_migrations
+from vaidh.storage.local import LocalFilesystemStorage
 
 
 def _require_postgres_url() -> str:
@@ -594,3 +597,387 @@ def test_sec12_postgres_phase2a_persistent_docs_and_constraints() -> None:
             _cleanup_postgres_entities(engine, org_ids=[org1, org2])
         finally:
             engine.dispose()
+
+
+def test_sec13_postgres_upload_and_verified_download(tmp_path: pathlib.Path) -> None:
+    """Verify end-to-end PDF upload, PostgreSQL durable staging recovery, isolation, and verified download."""
+    from datetime import datetime, timedelta, timezone
+    import pymupdf
+    from sqlalchemy import select
+
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    storage_root = tmp_path / f"pg_storage_{run_id}"
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret=f"pg-upload-secret-{run_id}-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        storage_backend="local",
+        storage_root=storage_root,
+    )
+
+    doc_pdf = pymupdf.open()
+    page = doc_pdf.new_page()
+    page.insert_text((72, 72), f"PostgreSQL Phase 2A.3 PDF {run_id}")
+    pdf_bytes = doc_pdf.tobytes()
+    doc_pdf.close()
+    expected_sha = hashlib.sha256(pdf_bytes).hexdigest()
+
+    app = create_app(runtime_config=rt, auto_migrate=True)
+    created_orgs: list[str] = []
+    created_users: list[str] = []
+
+    try:
+        with TestClient(app) as client:
+            reg_a = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg_a_{run_id}@lex.example",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "PG Uploader A",
+                    "organization_name": f"PG Upload Org A {run_id}",
+                },
+            )
+            assert reg_a.status_code == 201, reg_a.text
+            body_a = reg_a.json()
+            org_a = body_a["organizations"][0]["id"]
+            created_orgs.append(org_a)
+            created_users.append(body_a["user"]["id"])
+            headers_a = {"Authorization": f"Bearer {body_a['access_token']}"}
+
+            reg_b = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg_b_{run_id}@lex.example",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "PG Intruder B",
+                    "organization_name": f"PG Upload Org B {run_id}",
+                },
+            )
+            assert reg_b.status_code == 201, reg_b.text
+            body_b = reg_b.json()
+            created_orgs.append(body_b["organizations"][0]["id"])
+            created_users.append(body_b["user"]["id"])
+            headers_b = {"Authorization": f"Bearer {body_b['access_token']}"}
+
+            mat_resp = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_a, "matter_code": f"PGU-{run_id}", "title": "PG Upload Matter"},
+                headers=headers_a,
+            )
+            assert mat_resp.status_code == 201, mat_resp.text
+            matter_id = mat_resp.json()["id"]
+
+            up_resp = client.post(
+                f"/api/v1/matters/{matter_id}/documents/upload",
+                files={"file": ("pg_contract.pdf", pdf_bytes, "application/pdf")},
+                headers=headers_a,
+            )
+            assert up_resp.status_code == 201, up_resp.text
+            up = up_resp.json()
+            assert up["sha256"] == expected_sha
+            assert up["upload_status"] == "stored"
+            assert up["page_count"] == 1
+
+            # Cross-org download rejected cleanly
+            assert (
+                client.get(
+                    f"/api/v1/matters/{matter_id}/documents/{up['document_id']}/versions/{up['version_id']}/download",
+                    headers=headers_b,
+                ).status_code
+                == 403
+            )
+
+            # Authorized owner download verifies checksum & returns identical PDF bytes
+            dl_resp = client.get(
+                f"/api/v1/matters/{matter_id}/documents/{up['document_id']}/versions/{up['version_id']}/download",
+                headers=headers_a,
+            )
+            assert dl_resp.status_code == 200
+            assert dl_resp.content == pdf_bytes
+
+        # Simulate stale staging upload after object publication and verify PG recovery service
+        pg_storage = LocalFilesystemStorage(storage_root)
+        with app.state.session_factory() as db:
+            st_doc = Document(
+                organization_id=org_a,
+                matter_id=matter_id,
+                document_key=f"pg-crash-{run_id}",
+                title="PG Crash Recovery",
+                document_type="client_document",
+                created_by_user_id=body_a["user"]["id"],
+            )
+            db.add(st_doc)
+            db.flush()
+            st_ver_id = str(uuid.uuid4())
+            st_key = f"orgs/{org_a}/matters/{matter_id}/documents/{st_doc.id}/versions/{st_ver_id}/pg_crash.pdf"
+            pg_storage.put_object(st_key, __import__("io").BytesIO(pdf_bytes), expected_sha256=expected_sha)
+            st_ver = DocumentVersion(
+                id=st_ver_id,
+                document_id=st_doc.id,
+                organization_id=org_a,
+                matter_id=matter_id,
+                version_label="v1",
+                filename="pg_crash.pdf",
+                storage_uri=f"local://{st_key}",
+                storage_backend="local",
+                object_key=st_key,
+                mime_type="application/pdf",
+                byte_size=len(pdf_bytes),
+                page_count=1,
+                sha256=expected_sha,
+                is_active=False,
+                upload_status="staging",
+                processing_status="pending",
+                uploaded_by_user_id=body_a["user"]["id"],
+                created_at=datetime.now(timezone.utc) - timedelta(seconds=600),
+            )
+            db.add(st_ver)
+            db.commit()
+
+            report = reconcile_staging_uploads(
+                db,
+                storage=pg_storage,
+                min_age_seconds=300,
+                now=datetime.now(timezone.utc) + timedelta(seconds=600),
+                organization_id=org_a,
+            )
+            assert report.recovered_stored == 1
+            refreshed = db.scalar(select(DocumentVersion).where(DocumentVersion.id == st_ver_id))
+            assert refreshed is not None and refreshed.upload_status == "stored" and refreshed.is_active is True
+    finally:
+        cleanup_engine = create_db_engine(pg_url)
+        try:
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_orgs, user_ids=created_users)
+        finally:
+            cleanup_engine.dispose()
+
+
+def test_sec14_postgres_concurrent_upload_and_recovery(tmp_path: pathlib.Path) -> None:
+    """Verify PostgreSQL FOR UPDATE SKIP LOCKED + lease protection + concurrent recovery claim safety."""
+    import io
+    import threading
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import select
+    from vaidh.api.document_service import renew_upload_lease
+    from vaidh.storage.base import ObjectStorageBackend, generate_object_key
+
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    storage_root = tmp_path / f"pg_conc_{run_id}"
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret=f"pg-conc-secret-{run_id}-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        storage_backend="local",
+        storage_root=storage_root,
+    )
+
+    app = create_app(runtime_config=rt, auto_migrate=True)
+    created_orgs: list[str] = []
+    created_users: list[str] = []
+    pg_storage = LocalFilesystemStorage(storage_root)
+
+    try:
+        with TestClient(app) as client:
+            reg = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg_conc_{run_id}@lex.example",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "PG Conc Owner",
+                    "organization_name": f"PG Conc Org {run_id}",
+                },
+            )
+            assert reg.status_code == 201, reg.text
+            body = reg.json()
+            org_id = body["organizations"][0]["id"]
+            user_id = body["user"]["id"]
+            created_orgs.append(org_id)
+            created_users.append(user_id)
+            hdr = {"Authorization": f"Bearer {body['access_token']}"}
+            mat = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_id, "matter_code": f"PGC-{run_id}", "title": "PG Conc Matter"},
+                headers=hdr,
+            )
+            assert mat.status_code == 201
+            matter_id = mat.json()["id"]
+
+        with app.state.session_factory() as db:
+            assert db.bind is not None and db.bind.dialect.name == "postgresql"
+            d_live = Document(
+                organization_id=org_id,
+                matter_id=matter_id,
+                document_key=f"pg-live-{run_id}",
+                title="PG Live Leased",
+                document_type="client_document",
+                created_by_user_id=user_id,
+            )
+            d_corrupt = Document(
+                organization_id=org_id,
+                matter_id=matter_id,
+                document_key=f"pg-corrupt-{run_id}",
+                title="PG Corrupt Race",
+                document_type="client_document",
+                created_by_user_id=user_id,
+            )
+            db.add_all([d_live, d_corrupt])
+            db.flush()
+
+            v_live_id, v_corr_id = str(uuid.uuid4()), str(uuid.uuid4())
+            k_live = generate_object_key(organization_id=org_id, matter_id=matter_id, document_id=d_live.id, version_id=v_live_id, extension="pdf")
+            k_corr = generate_object_key(organization_id=org_id, matter_id=matter_id, document_id=d_corrupt.id, version_id=v_corr_id, extension="pdf")
+            pg_storage.put_object(k_corr, io.BytesIO(b"corrupt-pg-bytes"))
+
+            old_created = datetime.now(timezone.utc) - timedelta(seconds=600)
+            future_exp = (datetime.now(timezone.utc) + timedelta(seconds=300)).isoformat()
+            past_exp = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+            sha_dummy = hashlib.sha256(b"expected").hexdigest()
+
+            db.add_all(
+                [
+                    DocumentVersion(
+                        id=v_live_id,
+                        document_id=d_live.id,
+                        organization_id=org_id,
+                        matter_id=matter_id,
+                        version_label="v1",
+                        filename="live.pdf",
+                        storage_uri=f"local://{k_live}",
+                        storage_backend="local",
+                        object_key=k_live,
+                        mime_type="application/pdf",
+                        byte_size=100,
+                        page_count=1,
+                        sha256=sha_dummy,
+                        is_active=False,
+                        upload_status="staging",
+                        processing_status="pending",
+                        uploaded_by_user_id=user_id,
+                        metadata_json={
+                            "upload_lease": {
+                                "owner_kind": "upload",
+                                "owner_token": "live-tok",
+                                "epoch": 1,
+                                "expires_at": future_exp,
+                            }
+                        },
+                        created_at=old_created,
+                    ),
+                    DocumentVersion(
+                        id=v_corr_id,
+                        document_id=d_corrupt.id,
+                        organization_id=org_id,
+                        matter_id=matter_id,
+                        version_label="v1",
+                        filename="corrupt.pdf",
+                        storage_uri=f"local://{k_corr}",
+                        storage_backend="local",
+                        object_key=k_corr,
+                        mime_type="application/pdf",
+                        byte_size=100,
+                        page_count=1,
+                        sha256=sha_dummy,
+                        is_active=False,
+                        upload_status="staging",
+                        processing_status="pending",
+                        uploaded_by_user_id=user_id,
+                        metadata_json={
+                            "upload_lease": {
+                                "owner_kind": "upload",
+                                "owner_token": "expired-pg-tok",
+                                "epoch": 1,
+                                "expires_at": past_exp,
+                            }
+                        },
+                        created_at=old_created,
+                    ),
+                ]
+            )
+            db.commit()
+            assert renew_upload_lease(db, version_id=v_live_id, owner_token="live-tok", lease_ttl_seconds=600) is True
+
+        in_verify = threading.Event()
+        release = threading.Event()
+        del_lock = threading.Lock()
+        del_calls: list[str] = []
+
+        class _PgRaceStorage(ObjectStorageBackend):
+            backend_name = "local"
+
+            def put_object(self, object_key, stream, *, content_type="application/pdf", expected_sha256=None):
+                return pg_storage.put_object(object_key, stream, content_type=content_type, expected_sha256=expected_sha256)
+
+            def open_object(self, object_key, *, expected_sha256=None):
+                return pg_storage.open_object(object_key, expected_sha256=expected_sha256)
+
+            def delete_object(self, object_key):
+                with del_lock:
+                    del_calls.append(object_key)
+                return pg_storage.delete_object(object_key)
+
+            def object_exists(self, object_key):
+                return pg_storage.object_exists(object_key)
+
+            def verify_object(self, object_key, expected_sha256):
+                in_verify.set()
+                assert release.wait(timeout=10)
+                return pg_storage.verify_object(object_key, expected_sha256)
+
+            def get_object_metadata(self, object_key):
+                return pg_storage.get_object_metadata(object_key)
+
+        out: list = []
+
+        def _pg_worker(tag: str) -> None:
+            with app.state.session_factory() as s:
+                out.append((tag, reconcile_staging_uploads(s, storage=_PgRaceStorage(), min_age_seconds=300, organization_id=org_id)))
+
+        t1 = threading.Thread(target=_pg_worker, args=("w1",))
+        t1.start()
+        assert in_verify.wait(timeout=10)
+        t2 = threading.Thread(target=_pg_worker, args=("w2",))
+        t2.start()
+        t2.join(timeout=10)
+        release.set()
+        t1.join(timeout=10)
+
+        rep_pg = dict(out)
+        assert rep_pg["w1"].skipped_active_lease == 1 and rep_pg["w2"].skipped_active_lease == 1
+        assert rep_pg["w1"].cleaned_corrupt == 1 and rep_pg["w2"].cleaned_corrupt == 0
+        assert rep_pg["w2"].skipped_claimed == 1
+        assert del_calls == [k_corr]
+        assert not pg_storage.object_exists(k_corr)
+
+        with app.state.session_factory() as db:
+            assert db.scalar(select(DocumentVersion.upload_status).where(DocumentVersion.id == v_live_id)) == "staging"
+            assert db.scalar(select(DocumentVersion.upload_status).where(DocumentVersion.id == v_corr_id)) == "failed"
+            # Attempting heartbeat revival with expired/corrupt upload token after failure returns False on PostgreSQL
+            assert renew_upload_lease(db, version_id=v_corr_id, owner_token="expired-pg-tok") is False
+            # Expected-epoch check on active PostgreSQL upload lease succeeds on matching epoch and rejects stale epoch
+            live_ver = db.scalar(select(DocumentVersion).where(DocumentVersion.id == v_live_id))
+            assert live_ver is not None
+            live_epoch = int(live_ver.metadata_json["upload_lease"]["epoch"])
+            assert renew_upload_lease(db, version_id=v_live_id, owner_token="live-tok", expected_epoch=live_epoch) is True
+            assert renew_upload_lease(db, version_id=v_live_id, owner_token="live-tok", expected_epoch=live_epoch) is False
+    finally:
+        cleanup_engine = create_db_engine(pg_url)
+        try:
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_orgs, user_ids=created_users)
+        finally:
+            cleanup_engine.dispose()
+
+

@@ -13,6 +13,7 @@ from vaidh.config.runtime import RuntimeConfig
 from vaidh.config.settings import VaidhSettings
 from vaidh.db.models import User, UserSession
 from vaidh.security.sessions import validate_session_token, verify_csrf_token
+from vaidh.storage.base import ObjectStorageBackend
 
 SESSION_COOKIE_NAME = "vaidh_session"
 CSRF_COOKIE_NAME = "vaidh_csrf"
@@ -25,6 +26,10 @@ def get_runtime_config(request: Request) -> RuntimeConfig:
 
 def get_vaidh_settings(request: Request) -> VaidhSettings:
     return request.app.state.vaidh_settings
+
+
+def get_storage_backend(request: Request) -> ObjectStorageBackend:
+    return request.app.state.storage_backend
 
 
 def get_db(request: Request) -> Iterator[Session]:

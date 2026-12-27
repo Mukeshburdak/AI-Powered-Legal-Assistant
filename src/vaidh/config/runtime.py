@@ -37,6 +37,16 @@ class RuntimeConfig:
     auth_rate_limit_max_attempts: int = 10
     auth_rate_limit_window_seconds: int = 300
     max_request_body_bytes: int = 2_097_152
+    max_upload_file_bytes: int = 20_971_520
+    max_upload_multipart_overhead_bytes: int = 131_072
+    max_upload_multipart_files: int = 1
+    max_upload_multipart_fields: int = 8
+    max_upload_field_bytes: int = 16_384
+    stale_upload_grace_seconds: int = 300
+    upload_lease_ttl_seconds: int = 300
+    upload_lease_heartbeat_seconds: int = 60
+    recovery_claim_ttl_seconds: int = 120
+    max_pdf_pages: int = 200
     max_extracted_text_chars: int = 1_000_000
     trusted_proxies: tuple[str, ...] = ()
     storage_backend: str = "local"
@@ -143,6 +153,20 @@ class RuntimeConfig:
                 10, int(os.environ.get("VAIDH_AUTH_RATE_LIMIT_WINDOW_SECONDS", "300"))
             ),
             max_request_body_bytes=max(1024, int(os.environ.get("VAIDH_MAX_REQUEST_BODY_BYTES", "2097152"))),
+            max_upload_file_bytes=max(1024, int(os.environ.get("VAIDH_MAX_UPLOAD_FILE_BYTES", "20971520"))),
+            max_upload_multipart_overhead_bytes=max(
+                4096, int(os.environ.get("VAIDH_MAX_UPLOAD_MULTIPART_OVERHEAD_BYTES", "131072"))
+            ),
+            max_upload_multipart_files=max(1, int(os.environ.get("VAIDH_MAX_UPLOAD_MULTIPART_FILES", "1"))),
+            max_upload_multipart_fields=max(1, int(os.environ.get("VAIDH_MAX_UPLOAD_MULTIPART_FIELDS", "8"))),
+            max_upload_field_bytes=max(512, int(os.environ.get("VAIDH_MAX_UPLOAD_FIELD_BYTES", "16384"))),
+            stale_upload_grace_seconds=max(10, int(os.environ.get("VAIDH_STALE_UPLOAD_GRACE_SECONDS", "300"))),
+            upload_lease_ttl_seconds=max(10, int(os.environ.get("VAIDH_UPLOAD_LEASE_TTL_SECONDS", "300"))),
+            upload_lease_heartbeat_seconds=max(
+                1, int(os.environ.get("VAIDH_UPLOAD_LEASE_HEARTBEAT_SECONDS", "60"))
+            ),
+            recovery_claim_ttl_seconds=max(10, int(os.environ.get("VAIDH_RECOVERY_CLAIM_TTL_SECONDS", "120"))),
+            max_pdf_pages=max(1, int(os.environ.get("VAIDH_MAX_PDF_PAGES", "200"))),
             max_extracted_text_chars=max(1000, int(os.environ.get("VAIDH_MAX_EXTRACTED_TEXT_CHARS", "1000000"))),
             trusted_proxies=tuple(trusted_proxies_list),
             storage_backend=storage_backend,
