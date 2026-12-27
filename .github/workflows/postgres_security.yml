@@ -7,6 +7,26 @@ on:
     branches: [main]
 
 jobs:
+  linux-storage-hardening:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install storage & runtime test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install python-dotenv pytest
+
+      - name: Run Phase 2A.1 storage tests on real POSIX filesystem
+        run: |
+          pytest -v tests/test_phase2a_storage.py
+
   postgres-integration:
     runs-on: ubuntu-latest
     services:

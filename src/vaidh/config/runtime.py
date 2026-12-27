@@ -6,7 +6,7 @@ import ipaddress
 import os
 import pathlib
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -39,6 +39,11 @@ class RuntimeConfig:
     max_request_body_bytes: int = 2_097_152
     max_extracted_text_chars: int = 1_000_000
     trusted_proxies: tuple[str, ...] = ()
+    storage_backend: str = "local"
+    storage_root: pathlib.Path = field(
+        default_factory=lambda: pathlib.Path("workspace/private_documents").resolve(),
+        repr=False,
+    )
 
     @classmethod
     def from_env(
@@ -108,6 +113,21 @@ class RuntimeConfig:
                 raise RuntimeError(f"Invalid IP/CIDR entry in VAIDH_TRUSTED_PROXIES: {item!r}") from exc
             trusted_proxies_list.append(item)
 
+        storage_backend = os.environ.get("VAIDH_STORAGE_BACKEND", "local").strip().lower() or "local"
+        if storage_backend not in {"local", "s3"}:
+            raise RuntimeError(f"Unsupported VAIDH_STORAGE_BACKEND: {storage_backend!r}. Expected 'local' or 's3'.")
+
+        raw_storage_root = os.environ.get("VAIDH_STORAGE_ROOT", "workspace/private_documents").strip()
+        if "\x00" in raw_storage_root:
+            raise RuntimeError("Invalid null byte in VAIDH_STORAGE_ROOT.")
+        if storage_backend == "local" and not raw_storage_root:
+            raise RuntimeError("VAIDH_STORAGE_ROOT must be set when VAIDH_STORAGE_BACKEND=local.")
+        root_candidate = pathlib.Path(raw_storage_root or "workspace/private_documents")
+        if not root_candidate.is_absolute():
+            anchor = pathlib.Path(project_root).resolve() if project_root is not None else pathlib.Path.cwd().resolve()
+            root_candidate = anchor / root_candidate
+        storage_root = root_candidate.resolve()
+
         return cls(
             env=env,
             demo_mode=demo_mode,
@@ -125,4 +145,6 @@ class RuntimeConfig:
             max_request_body_bytes=max(1024, int(os.environ.get("VAIDH_MAX_REQUEST_BODY_BYTES", "2097152"))),
             max_extracted_text_chars=max(1000, int(os.environ.get("VAIDH_MAX_EXTRACTED_TEXT_CHARS", "1000000"))),
             trusted_proxies=tuple(trusted_proxies_list),
+            storage_backend=storage_backend,
+            storage_root=storage_root,
         )

@@ -22,6 +22,7 @@ Thumbs.db
 submission/
 workspace/indexes/
 workspace/cache/
+workspace/private_documents/
 workspace/models/**/*.bin
 workspace/models/**/*.safetensors
 workspace/models/**/*.pt
