@@ -56,7 +56,7 @@ jobs:
       - name: Install backend and security test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi python-multipart pymupdf sqlalchemy alembic argon2-cffi "psycopg[binary]" httpx python-dotenv email-validator pydantic pytest
+          pip install fastapi python-multipart pymupdf "Pillow>=10.3.0,<12.0.0" "numpy>=1.26.0,<3.0.0" sqlalchemy alembic argon2-cffi "psycopg[binary]" httpx python-dotenv email-validator pydantic pytest
 
       - name: Run Phase 1 security & Phase 2A.2/2A.3 tests (SQLite)
         run: |
