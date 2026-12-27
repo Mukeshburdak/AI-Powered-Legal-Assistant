@@ -8,9 +8,13 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
@@ -104,7 +108,10 @@ class OrganizationMembership(Base):
 
 class Matter(Base):
     __tablename__ = "matters"
-    __table_args__ = (UniqueConstraint("organization_id", "matter_code", name="uq_matter_org_code"),)
+    __table_args__ = (
+        UniqueConstraint("organization_id", "matter_code", name="uq_matter_org_code"),
+        UniqueConstraint("id", "organization_id", name="uq_matters_org_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
     organization_id: Mapped[str] = mapped_column(
@@ -155,7 +162,12 @@ class MatterMembership(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-    __table_args__ = (UniqueConstraint("matter_id", "document_key", name="uq_document_matter_key"),)
+    __table_args__ = (
+        UniqueConstraint("matter_id", "document_key", name="uq_document_matter_key"),
+        UniqueConstraint("id", "matter_id", "organization_id", name="uq_documents_scope_id"),
+        CheckConstraint("lifecycle_state IN ('active', 'archived')", name="ck_documents_lifecycle_state"),
+        Index("ix_documents_matter_lifecycle", "matter_id", "lifecycle_state"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
     organization_id: Mapped[str] = mapped_column(
@@ -167,6 +179,11 @@ class Document(Base):
     document_key: Mapped[str] = mapped_column(String(160), nullable=False)
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     document_type: Mapped[str] = mapped_column(String(64), default="client_document", nullable=False)
+    lifecycle_state: Mapped[str] = mapped_column(String(32), default="active", server_default="active", nullable=False)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    archived_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     active_version_id: Mapped[str | None] = mapped_column(
         String(36),
         ForeignKey("document_versions.id", name="fk_documents_active_version_id", ondelete="SET NULL", use_alter=True),
@@ -199,12 +216,39 @@ class DocumentVersion(Base):
             "id",
             name="uq_doc_versions_scope_id",
         ),
+        UniqueConstraint(
+            "matter_id",
+            "organization_id",
+            "id",
+            name="uq_doc_versions_matter_org_id",
+        ),
         Index(
             "uq_doc_version_single_active",
             "document_id",
             unique=True,
             postgresql_where=text("is_active IS TRUE"),
             sqlite_where=text("is_active = 1"),
+        ),
+        Index(
+            "uq_doc_versions_object_key",
+            "object_key",
+            unique=True,
+            postgresql_where=text("object_key IS NOT NULL"),
+            sqlite_where=text("object_key IS NOT NULL"),
+        ),
+        Index("ix_doc_versions_matter_sha256", "matter_id", "sha256"),
+        Index("ix_doc_versions_matter_proc_status", "matter_id", "processing_status"),
+        CheckConstraint("storage_backend IN ('local', 's3')", name="ck_doc_versions_storage_backend"),
+        CheckConstraint("byte_size IS NULL OR byte_size >= 0", name="ck_doc_versions_byte_size_nonneg"),
+        CheckConstraint("page_count IS NULL OR page_count >= 1", name="ck_doc_versions_page_count_pos"),
+        CheckConstraint("upload_status IN ('staging', 'stored', 'failed')", name="ck_doc_versions_upload_status"),
+        CheckConstraint(
+            "processing_status IN ('pending', 'processing', 'completed', 'failed')",
+            name="ck_doc_versions_processing_status",
+        ),
+        CheckConstraint(
+            "duplicate_of_version_id IS NULL OR duplicate_of_version_id <> id",
+            name="ck_doc_versions_no_self_duplicate",
         ),
     )
 
@@ -221,8 +265,27 @@ class DocumentVersion(Base):
     version_label: Mapped[str] = mapped_column(String(64), nullable=False)
     filename: Mapped[str] = mapped_column(String(260), nullable=False)
     storage_uri: Mapped[str] = mapped_column(String(512), nullable=False)
+    storage_backend: Mapped[str] = mapped_column(String(32), default="local", server_default="local", nullable=False)
+    object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    mime_type: Mapped[str] = mapped_column(
+        String(128), default="application/pdf", server_default="application/pdf", nullable=False
+    )
+    byte_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     sha256: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    upload_status: Mapped[str] = mapped_column(String(32), default="stored", server_default="stored", nullable=False)
+    processing_status: Mapped[str] = mapped_column(
+        String(32), default="pending", server_default="pending", nullable=False
+    )
+    processing_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    uploaded_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    duplicate_of_version_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("document_versions.id", ondelete="SET NULL"), nullable=True
+    )
     revision_of_version_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("document_versions.id", ondelete="SET NULL"), nullable=True
     )
@@ -233,6 +296,141 @@ class DocumentVersion(Base):
     document: Mapped["Document"] = relationship(
         back_populates="versions",
         foreign_keys=[document_id],
+    )
+    chunks: Mapped[list["DocumentChunk"]] = relationship(
+        back_populates="document_version",
+        cascade="all, delete-orphan",
+        foreign_keys="[DocumentChunk.document_version_id]",
+    )
+    entities: Mapped[list["DocumentEntity"]] = relationship(
+        back_populates="document_version",
+        cascade="all, delete-orphan",
+        foreign_keys="[DocumentEntity.document_version_id]",
+    )
+
+
+class DocumentChunk(Base):
+    """Persistent offset-anchored passage chunk scoped strictly to org, matter, document, and version."""
+
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        UniqueConstraint("document_version_id", "chunk_index", name="uq_doc_chunks_ver_idx"),
+        ForeignKeyConstraint(
+            ["matter_id", "organization_id"],
+            ["matters.id", "matters.organization_id"],
+            name="fk_doc_chunks_matter_org",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id"],
+            ["documents.id", "documents.matter_id", "documents.organization_id"],
+            name="fk_doc_chunks_doc_scope",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id", "document_version_id"],
+            ["document_versions.document_id", "document_versions.matter_id", "document_versions.organization_id", "document_versions.id"],
+            name="fk_doc_chunks_version_scope",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("chunk_index >= 0", name="ck_doc_chunks_index_nonneg"),
+        CheckConstraint("page_start >= 1 AND page_end >= page_start", name="ck_doc_chunks_page_range"),
+        CheckConstraint("offset_start >= 0 AND offset_end > offset_start", name="ck_doc_chunks_offset_range"),
+        CheckConstraint("length(trim(text)) > 0", name="ck_doc_chunks_text_nonempty"),
+        Index("ix_doc_chunks_scope_lookup", "matter_id", "document_id", "document_version_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("matters.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("document_versions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    offset_start: Mapped[int] = mapped_column(Integer, nullable=False)
+    offset_end: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    extraction_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    document_version: Mapped["DocumentVersion"] = relationship(
+        back_populates="chunks",
+        foreign_keys=[document_version_id],
+    )
+
+
+class DocumentEntity(Base):
+    """Persistent legal NER entity mention scoped strictly to org, matter, document, and version."""
+
+    __tablename__ = "document_entities"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["matter_id", "organization_id"],
+            ["matters.id", "matters.organization_id"],
+            name="fk_doc_entities_matter_org",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id"],
+            ["documents.id", "documents.matter_id", "documents.organization_id"],
+            name="fk_doc_entities_doc_scope",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id", "document_version_id"],
+            ["document_versions.document_id", "document_versions.matter_id", "document_versions.organization_id", "document_versions.id"],
+            name="fk_doc_entities_version_scope",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("length(trim(label)) > 0", name="ck_doc_entities_label_nonempty"),
+        CheckConstraint("length(trim(text)) > 0", name="ck_doc_entities_text_nonempty"),
+        CheckConstraint("start_char >= 0 AND end_char > start_char", name="ck_doc_entities_offsets"),
+        CheckConstraint("page_number IS NULL OR page_number >= 1", name="ck_doc_entities_page_pos"),
+        CheckConstraint(
+            "confidence IS NULL OR (confidence >= 0.0 AND confidence <= 1.0)",
+            name="ck_doc_entities_confidence",
+        ),
+        Index("ix_doc_entities_matter_label", "matter_id", "label"),
+        Index("ix_doc_entities_scope_lookup", "matter_id", "document_id", "document_version_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("matters.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("document_versions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    label: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    normalized_value: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    start_char: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_char: Mapped[int] = mapped_column(Integer, nullable=False)
+    page_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    extraction_method: Mapped[str] = mapped_column(String(64), nullable=False)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    language: Mapped[str] = mapped_column(String(16), default="en", server_default="en", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    document_version: Mapped["DocumentVersion"] = relationship(
+        back_populates="entities",
+        foreign_keys=[document_version_id],
     )
 
 

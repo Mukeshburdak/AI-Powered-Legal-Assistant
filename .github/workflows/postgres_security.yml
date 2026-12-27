@@ -58,11 +58,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install fastapi sqlalchemy alembic argon2-cffi "psycopg[binary]" httpx python-dotenv email-validator pydantic pytest
 
-      - name: Run Phase 1 security tests (SQLite)
+      - name: Run Phase 1 security & Phase 2A.2 migration tests (SQLite)
         run: |
-          pytest -v tests/test_phase1_security.py
+          pytest -v tests/test_phase1_security.py tests/test_phase2a_migrations.py
 
-      - name: Run live PostgreSQL 16 migration lifecycle and SEC-10/SEC-11 tests
+      - name: Run live PostgreSQL 16 migration lifecycle and SEC-10/SEC-11/SEC-12 tests
         shell: bash
         env:
           VAIDH_DATABASE_URL: postgresql+psycopg://vaidh:vaidh_ci_password@localhost:5432/vaidh_test
@@ -73,5 +73,5 @@ jobs:
           alembic upgrade head
           alembic downgrade -1
           alembic upgrade head
-          alembic current | grep -q "0003_active_version_ownership (head)"
+          alembic current | grep -q "0004_phase2a_persistent_docs (head)"
           pytest -v integration_tests/test_postgres_live.py

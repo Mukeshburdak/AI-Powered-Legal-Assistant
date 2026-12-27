@@ -440,3 +440,157 @@ def test_sec11_postgres_active_version_ownership_integrity() -> None:
             _cleanup_postgres_entities(engine, org_ids=[org1, org2])
         finally:
             engine.dispose()
+
+
+def test_sec12_postgres_phase2a_persistent_docs_and_constraints() -> None:
+    """Verify PostgreSQL 16 composite ownership, status checks, duplicate FK, chunks & entities."""
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    run_migrations(pg_url, project_root=REPO_ROOT)
+    engine = create_db_engine(pg_url)
+
+    org1 = f"p2-org1-{run_id}"
+    org2 = f"p2-org2-{run_id}"
+    mat1a = f"p2-mat1a-{run_id}"
+    mat1b = f"p2-mat1b-{run_id}"
+    mat2 = f"p2-mat2-{run_id}"
+    doc1 = f"p2-doc1-{run_id}"
+    doc1_dup = f"p2-doc1d-{run_id}"
+    doc1b = f"p2-doc1b-{run_id}"
+    doc2 = f"p2-doc2-{run_id}"
+    v1 = f"p2-v1-{run_id}"
+    v1_dup = f"p2-v1d-{run_id}"
+    v1b = f"p2-v1b-{run_id}"
+    v2 = f"p2-v2-{run_id}"
+    sha = hashlib.sha256(f"pg2a2-{run_id}".encode()).hexdigest()
+
+    try:
+        with engine.begin() as conn:
+            assert conn.dialect.name == "postgresql"
+            conn.execute(
+                text("INSERT INTO organizations (id, slug, name, is_demo, created_at) VALUES (:id, :s, :n, FALSE, NOW())"),
+                [{"id": org1, "s": org1, "n": "P2 Org 1"}, {"id": org2, "s": org2, "n": "P2 Org 2"}],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO matters (id, organization_id, matter_code, title, status, is_demo, created_at, updated_at) "
+                    "VALUES (:id, :org, :c, 'Matter', 'active', FALSE, NOW(), NOW())"
+                ),
+                [
+                    {"id": mat1a, "org": org1, "c": f"m1a-{run_id}"},
+                    {"id": mat1b, "org": org1, "c": f"m1b-{run_id}"},
+                    {"id": mat2, "org": org2, "c": f"m2-{run_id}"},
+                ],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO documents (id, organization_id, matter_id, document_key, title, document_type, active_version_id, created_at, updated_at) "
+                    "VALUES (:id, :org, :mat, :k, 'Doc', 'brief', NULL, NOW(), NOW())"
+                ),
+                [
+                    {"id": doc1, "org": org1, "mat": mat1a, "k": f"d1-{run_id}"},
+                    {"id": doc1_dup, "org": org1, "mat": mat1a, "k": f"d1d-{run_id}"},
+                    {"id": doc1b, "org": org1, "mat": mat1b, "k": f"d1b-{run_id}"},
+                    {"id": doc2, "org": org2, "mat": mat2, "k": f"d2-{run_id}"},
+                ],
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO document_versions "
+                    "(id, document_id, organization_id, matter_id, version_label, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                    "VALUES (:id, :doc, :org, :mat, 'v1', 'f.pdf', 'vault://pg/f.pdf', :sha, TRUE, '{}'::json, NOW())"
+                ),
+                [
+                    {"id": v1, "doc": doc1, "org": org1, "mat": mat1a, "sha": sha},
+                    {"id": v1_dup, "doc": doc1_dup, "org": org1, "mat": mat1a, "sha": sha},
+                    {"id": v1b, "doc": doc1b, "org": org1, "mat": mat1b, "sha": sha},
+                    {"id": v2, "doc": doc2, "org": org2, "mat": mat2, "sha": sha},
+                ],
+            )
+
+        with engine.connect() as conn:
+            # 1. Status & value CHECK constraints enforced by PostgreSQL
+            for sql, params in [
+                ("UPDATE documents SET lifecycle_state = 'invalid' WHERE id = :d", {"d": doc1}),
+                ("UPDATE document_versions SET upload_status = 'invalid' WHERE id = :v", {"v": v1}),
+                ("UPDATE document_versions SET processing_status = 'invalid' WHERE id = :v", {"v": v1}),
+                ("UPDATE document_versions SET storage_backend = 'ftp' WHERE id = :v", {"v": v1}),
+                ("UPDATE document_versions SET byte_size = -1 WHERE id = :v", {"v": v1}),
+                ("UPDATE document_versions SET page_count = 0 WHERE id = :v", {"v": v1}),
+            ]:
+                with pytest.raises(IntegrityError):
+                    conn.execute(text(sql), params)
+                    conn.commit()
+                conn.rollback()
+
+            # 2. Partial unique index uq_doc_versions_object_key permits NULLs & blocks duplicate non-null keys
+            obj_key = f"orgs/{org1}/matters/{mat1a}/documents/{doc1}/versions/{v1}/blob.pdf"
+            conn.execute(text("UPDATE document_versions SET object_key = :k WHERE id = :v"), {"k": obj_key, "v": v1})
+            conn.commit()
+            with pytest.raises(IntegrityError):
+                conn.execute(text("UPDATE document_versions SET object_key = :k WHERE id = :v"), {"k": obj_key, "v": v2})
+                conn.commit()
+            conn.rollback()
+
+            # 3. Same-matter cross-document duplicate allowed; self/cross-matter/cross-org rejected by composite FK
+            conn.execute(text("UPDATE document_versions SET duplicate_of_version_id = :ref WHERE id = :v"), {"ref": v1, "v": v1_dup})
+            conn.commit()
+            for bad_ref in (v1_dup, v1b, v2):
+                with pytest.raises(IntegrityError):
+                    conn.execute(text("UPDATE document_versions SET duplicate_of_version_id = :ref WHERE id = :v"), {"ref": bad_ref, "v": v1_dup})
+                    conn.commit()
+                conn.rollback()
+
+            # 4. document_chunks & document_entities composite ownership & range checks enforced by PostgreSQL
+            conn.execute(
+                text(
+                    "INSERT INTO document_chunks "
+                    "(id, organization_id, matter_id, document_id, document_version_id, chunk_index, page_start, page_end, offset_start, offset_end, text, text_sha256, extraction_method, created_at) "
+                    "VALUES (:id, :org, :mat, :doc, :ver, 0, 1, 1, 0, 12, 'Valid chunk.', :sha, 'native_pdf', NOW())"
+                ),
+                {"id": f"pg-chk-ok-{run_id}", "org": org1, "mat": mat1a, "doc": doc1, "ver": v1, "sha": sha},
+            )
+            conn.commit()
+
+            for bad_org, bad_mat, bad_doc, bad_ver in [
+                (org1, mat1b, doc1, v1),
+                (org2, mat1a, doc1, v1),
+                (org1, mat1a, doc1_dup, v1),
+            ]:
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO document_chunks "
+                            "(id, organization_id, matter_id, document_id, document_version_id, chunk_index, page_start, page_end, offset_start, offset_end, text, text_sha256, extraction_method, created_at) "
+                            "VALUES (:id, :org, :mat, :doc, :ver, 1, 1, 1, 0, 8, 'Mismatch', :sha, 'native_pdf', NOW())"
+                        ),
+                        {"id": f"pg-chk-bad-{run_id}", "org": bad_org, "mat": bad_mat, "doc": bad_doc, "ver": bad_ver, "sha": sha},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+            with pytest.raises(IntegrityError):
+                conn.execute(
+                    text(
+                        "INSERT INTO document_entities "
+                        "(id, organization_id, matter_id, document_id, document_version_id, label, text, start_char, end_char, extraction_method, confidence, language, created_at) "
+                        "VALUES (:id, :org, :mat, :doc, :ver, 'AMOUNT', 'INR 100', 0, 7, 'regex', 1.5, 'en', NOW())"
+                    ),
+                    {"id": f"pg-ent-bad-{run_id}", "org": org1, "mat": mat1a, "doc": doc1, "ver": v1},
+                )
+                conn.commit()
+            conn.rollback()
+
+            # Deleting canonical v1 clears v1_dup.duplicate_of_version_id via ON DELETE SET NULL (duplicate_of_version_id)
+            conn.execute(text("DELETE FROM document_versions WHERE id = :v1"), {"v1": v1})
+            conn.commit()
+            after_dup = conn.execute(
+                text("SELECT duplicate_of_version_id FROM document_versions WHERE id = :v"),
+                {"v": v1_dup},
+            ).scalar_one()
+            assert after_dup is None
+    finally:
+        try:
+            _cleanup_postgres_entities(engine, org_ids=[org1, org2])
+        finally:
+            engine.dispose()
