@@ -981,3 +981,226 @@ def test_sec14_postgres_concurrent_upload_and_recovery(tmp_path: pathlib.Path) -
             cleanup_engine.dispose()
 
 
+def test_sec15_postgres_versioning_duplicates_and_archive(tmp_path: pathlib.Path) -> None:
+    """Verify PostgreSQL Phase 2A.4 version uploads, duplicate policy, archive freeze, and concurrent version race."""
+    import concurrent.futures
+    import pymupdf
+
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    storage_root = tmp_path / f"pg_ver_{run_id}"
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret=f"pg-ver-secret-{run_id}-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        storage_backend="local",
+        storage_root=storage_root,
+    )
+
+    def _pdf(txt: str) -> bytes:
+        d = pymupdf.open()
+        p = d.new_page()
+        p.insert_text((72, 72), f"{txt} {run_id}")
+        b = d.tobytes()
+        d.close()
+        return b
+
+    app = create_app(runtime_config=rt, auto_migrate=True)
+    created_orgs: list[str] = []
+    created_users: list[str] = []
+
+    try:
+        with TestClient(app) as client:
+            reg = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg_ver_{run_id}@lex.example",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "PG Version Owner",
+                    "organization_name": f"PG Version Org {run_id}",
+                },
+            )
+            assert reg.status_code == 201, reg.text
+            body = reg.json()
+            org_id = body["organizations"][0]["id"]
+            created_orgs.append(org_id)
+            created_users.append(body["user"]["id"])
+            hdr = {"Authorization": f"Bearer {body['access_token']}"}
+            matter_id = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_id, "matter_code": f"PGV-{run_id}", "title": "PG Version Matter"},
+                headers=hdr,
+            ).json()["id"]
+
+            b1, b2, b3 = _pdf("PG v1"), _pdf("PG v2"), _pdf("PG v3")
+            r1 = client.post(
+                f"/api/v1/matters/{matter_id}/documents/upload",
+                files={"file": ("pg_v1.pdf", b1, "application/pdf")},
+                headers=hdr,
+            )
+            assert r1.status_code == 201
+            doc_id = r1.json()["document_id"]
+            v1_id = r1.json()["version_id"]
+
+            # Duplicate rejected by default, permitted with allow_duplicate=true
+            assert (
+                client.post(
+                    f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/upload",
+                    files={"file": ("dup.pdf", b1, "application/pdf")},
+                    headers=hdr,
+                ).status_code
+                == 409
+            )
+            dup_ok = client.post(
+                f"/api/v1/matters/{matter_id}/documents/upload",
+                data={"allow_duplicate": "true"},
+                files={"file": ("dup_ok.pdf", b1, "application/pdf")},
+                headers=hdr,
+            )
+            assert dup_ok.status_code == 201
+            assert dup_ok.json()["duplicate_of_version_id"] == v1_id
+
+            # Concurrent version uploads on PostgreSQL produce distinct labels & 1 active version
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                f2 = pool.submit(
+                    client.post,
+                    f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/upload",
+                    files={"file": ("pg_v2.pdf", b2, "application/pdf")},
+                    headers=hdr,
+                )
+                f3 = pool.submit(
+                    client.post,
+                    f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/upload",
+                    files={"file": ("pg_v3.pdf", b3, "application/pdf")},
+                    headers=hdr,
+                )
+                res2, res3 = f2.result(timeout=15), f3.result(timeout=15)
+            assert res2.status_code == 201 and res3.status_code == 201
+            assert {res2.json()["version_label"], res3.json()["version_label"]} == {"v2", "v3"}
+
+            vers = client.get(f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions", headers=hdr).json()
+            assert len(vers) == 3
+            assert len([v for v in vers if v["is_active"]]) == 1
+
+            # Archive freezes new uploads while keeping historical downloads readable
+            arch = client.post(f"/api/v1/matters/{matter_id}/documents/{doc_id}/archive", headers=hdr)
+            assert arch.status_code == 200 and arch.json()["lifecycle_state"] == "archived"
+            assert (
+                client.post(
+                    f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/upload",
+                    files={"file": ("pg_v4.pdf", _pdf("PG v4"), "application/pdf")},
+                    headers=hdr,
+                ).status_code
+                == 409
+            )
+            assert client.get(f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{v1_id}/download", headers=hdr).content == b1
+
+        # PostgreSQL DB constraint checks for migration 0005 (version_number & fk_doc_versions_scoped_revision)
+        pg_engine = create_db_engine(pg_url)
+        try:
+            with pg_engine.connect() as conn:
+                nums = conn.execute(
+                    text("SELECT version_number FROM document_versions WHERE document_id = :doc ORDER BY version_number"),
+                    {"doc": doc_id},
+                ).scalars().all()
+                assert nums == [1, 2, 3]
+
+                other_doc_id = dup_ok.json()["document_id"]
+                other_ver_id = dup_ok.json()["version_id"]
+
+                # Duplicate version_number on same document rejected by uq_doc_version_doc_number
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO document_versions "
+                            "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                            "VALUES (:id, :doc, :org, :mat, 'v-dupnum', 2, 'x.pdf', 'vault://m/x.pdf', :sha, FALSE, '{}'::jsonb, NOW())"
+                        ),
+                        {"id": f"pg-dupnum-{run_id}", "doc": doc_id, "org": org_id, "mat": matter_id, "sha": hashlib.sha256(b"d").hexdigest()},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+                # version_number <= 0 rejected by ck_doc_versions_version_number_pos
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO document_versions "
+                            "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                            "VALUES (:id, :doc, :org, :mat, 'v0', 0, 'x.pdf', 'vault://m/x.pdf', :sha, FALSE, '{}'::jsonb, NOW())"
+                        ),
+                        {"id": f"pg-zero-{run_id}", "doc": doc_id, "org": org_id, "mat": matter_id, "sha": hashlib.sha256(b"z").hexdigest()},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+                # Cross-document revision_of_version_id rejected by fk_doc_versions_scoped_revision
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO document_versions "
+                            "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, revision_of_version_id, metadata_json, created_at) "
+                            "VALUES (:id, :doc, :org, :mat, 'v9', 9, 'x.pdf', 'vault://m/x.pdf', :sha, FALSE, :other_v, '{}'::jsonb, NOW())"
+                        ),
+                        {"id": f"pg-xdoc-{run_id}", "doc": doc_id, "org": org_id, "mat": matter_id, "other_v": other_ver_id, "sha": hashlib.sha256(b"x").hexdigest()},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+                # Self-referencing revision_of_version_id rejected by ck_doc_versions_no_self_revision
+                self_id = f"pg-self-{run_id}"
+                with pytest.raises(IntegrityError):
+                    conn.execute(
+                        text(
+                            "INSERT INTO document_versions "
+                            "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, revision_of_version_id, metadata_json, created_at) "
+                            "VALUES (:id, :doc, :org, :mat, 'v10', 10, 's.pdf', 'vault://m/s.pdf', :sha, FALSE, :id, '{}'::jsonb, NOW())"
+                        ),
+                        {"id": self_id, "doc": doc_id, "org": org_id, "mat": matter_id, "sha": hashlib.sha256(b"s").hexdigest()},
+                    )
+                    conn.commit()
+                conn.rollback()
+
+                # Deleting referenced version sets only revision_of_version_id to NULL on PG
+                v_ref_target = f"pg-rev-tgt-{run_id}"
+                v_rev_child = f"pg-rev-chd-{run_id}"
+                conn.execute(
+                    text(
+                        "INSERT INTO document_versions "
+                        "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                        "VALUES (:id, :doc, :org, :mat, 'v-tgt', 2, 't.pdf', 'vault://m/t.pdf', :sha, FALSE, '{}'::jsonb, NOW())"
+                    ),
+                    {"id": v_ref_target, "doc": other_doc_id, "org": org_id, "mat": matter_id, "sha": hashlib.sha256(b"t").hexdigest()},
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO document_versions "
+                        "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, revision_of_version_id, metadata_json, created_at) "
+                        "VALUES (:id, :doc, :org, :mat, 'v-chd', 3, 'c.pdf', 'vault://m/c.pdf', :sha, FALSE, :rev, '{}'::jsonb, NOW())"
+                    ),
+                    {"id": v_rev_child, "doc": other_doc_id, "org": org_id, "mat": matter_id, "rev": v_ref_target, "sha": hashlib.sha256(b"c").hexdigest()},
+                )
+                conn.commit()
+                conn.execute(text("DELETE FROM document_versions WHERE id = :id"), {"id": v_ref_target})
+                conn.commit()
+                child_rev_after = conn.execute(
+                    text("SELECT revision_of_version_id FROM document_versions WHERE id = :id"),
+                    {"id": v_rev_child},
+                ).scalar_one()
+                assert child_rev_after is None
+        finally:
+            pg_engine.dispose()
+    finally:
+        cleanup_engine = create_db_engine(pg_url)
+        try:
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_orgs, user_ids=created_users)
+        finally:
+            cleanup_engine.dispose()
+
+

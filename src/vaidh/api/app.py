@@ -30,7 +30,14 @@ from vaidh.api.deps import (
     get_storage_backend,
     get_vaidh_settings,
 )
-from vaidh.api.document_service import prepare_authorized_download, upload_matter_document
+from vaidh.api.document_service import (
+    archive_matter_document,
+    list_document_versions_for_matter,
+    list_matter_documents,
+    prepare_authorized_download,
+    upload_document_version,
+    upload_matter_document,
+)
 from vaidh.api.rate_limit import SlidingWindowRateLimiter
 from vaidh.api.schemas import (
     AuditEventResponse,
@@ -39,6 +46,7 @@ from vaidh.api.schemas import (
     CreateCitationRequest,
     CreateMatterRequest,
     CreateOrganizationRequest,
+    DocumentSummaryResponse,
     DocumentVersionResponse,
     GrantMatterMemberRequest,
     LoginRequest,
@@ -173,7 +181,25 @@ def _list_user_orgs(db: Session, user_id: str) -> list[OrganizationSummary]:
 
 
 def _is_document_upload_path(path: str) -> bool:
-    return path.startswith("/api/v1/matters/") and path.endswith("/documents/upload")
+    return path.startswith("/api/v1/matters/") and (
+        path.endswith("/documents/upload") or path.endswith("/versions/upload")
+    )
+
+
+def _parse_bool_form(raw: str | None, *, default: bool, field_name: str) -> bool:
+    if raw is None:
+        return default
+    cleaned = raw.strip().lower()
+    if cleaned == "":
+        return default
+    if cleaned in {"true", "1", "yes", "on"}:
+        return True
+    if cleaned in {"false", "0", "no", "off"}:
+        return False
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=f"Form field '{field_name}' must be a boolean value.",
+    )
 
 
 class _UploadPayloadTooLargeError(Exception):
@@ -843,6 +869,11 @@ def create_app(
             locked_doc = _lock_document_for_write(db, doc.id)
             if locked_doc is not None:
                 doc = locked_doc
+            if doc.lifecycle_state != "active":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Archived documents cannot receive new versions.",
+                )
 
         existing_ver = db.scalar(
             select(DocumentVersion).where(
@@ -853,9 +884,14 @@ def create_app(
         if existing_ver is not None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Version label already exists for document.")
 
-        prev_active = db.scalar(
-            select(DocumentVersion).where(DocumentVersion.document_id == doc.id, DocumentVersion.is_active.is_(True))
+        existing_vers = list(
+            db.scalars(
+                select(DocumentVersion).where(DocumentVersion.document_id == doc.id)
+            ).all()
         )
+        next_ver_num = max((int(getattr(v, "version_number", 0) or 0) for v in existing_vers), default=0) + 1
+
+        prev_active = next((v for v in existing_vers if v.is_active), None)
         if payload.make_active and prev_active is not None:
             prev_active.is_active = False
             db.flush()
@@ -865,13 +901,14 @@ def create_app(
             organization_id=matter.organization_id,
             matter_id=matter.id,
             version_label=payload.version_label,
+            version_number=next_ver_num,
             filename=pathlib.Path(payload.filename).name,
             storage_uri=payload.storage_uri,
             sha256=payload.sha256.lower(),
             is_active=payload.make_active,
             revision_of_version_id=prev_active.id if prev_active else None,
             extracted_text=payload.extracted_text,
-            metadata_json={"registered_by": user.id},
+            metadata_json={"registered_by": user.id, "version_number": next_ver_num},
         )
         db.add(ver)
         try:
@@ -903,27 +940,22 @@ def create_app(
             matter_id=ver.matter_id,
             organization_id=ver.organization_id,
             version_label=ver.version_label,
+            version_number=ver.version_number,
             filename=ver.filename,
             sha256=ver.sha256,
             is_active=ver.is_active,
+            revision_of_version_id=ver.revision_of_version_id,
             created_at=ver.created_at,
         )
 
-    @app.post(
-        "/api/v1/matters/{matter_id}/documents/upload",
-        response_model=UploadedDocumentResponse,
-        status_code=status.HTTP_201_CREATED,
-    )
-    async def upload_matter_pdf(
+    async def _parse_bounded_pdf_upload(
+        *,
         matter_id: str,
         request: Request,
-        auth: tuple[User, UserSession] = Depends(get_current_user_session),
-        db: Session = Depends(get_db),
-        runtime: RuntimeConfig = Depends(get_runtime_config),
-        storage: ObjectStorageBackend = Depends(get_storage_backend),
-    ) -> UploadedDocumentResponse:
-        user, _ = auth
-        # Enforce matter membership/RBAC before parsing any multipart stream or opening temp files
+        user: User,
+        db: Session,
+        runtime: RuntimeConfig,
+    ):
         try:
             await run_in_threadpool(
                 require_matter_access,
@@ -946,20 +978,19 @@ def create_app(
         max_envelope_bytes = runtime.max_upload_file_bytes + runtime.max_upload_multipart_overhead_bytes
         _install_bounded_upload_receive(request, max_total_bytes=max_envelope_bytes)
 
-        form = None
         try:
-            try:
-                form = await request.form(
-                    max_files=runtime.max_upload_multipart_files,
-                    max_fields=runtime.max_upload_multipart_fields,
-                    max_part_size=runtime.max_upload_field_bytes,
-                )
-            except _UploadPayloadTooLargeError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                    detail="Upload request body exceeds maximum allowed size.",
-                ) from exc
+            form = await request.form(
+                max_files=runtime.max_upload_multipart_files,
+                max_fields=runtime.max_upload_multipart_fields,
+                max_part_size=runtime.max_upload_field_bytes,
+            )
+        except _UploadPayloadTooLargeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Upload request body exceeds maximum allowed size.",
+            ) from exc
 
+        try:
             upload_obj = form.get("file")
             if not isinstance(upload_obj, StarletteUploadFile):
                 raise HTTPException(
@@ -975,21 +1006,69 @@ def create_app(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Exactly one PDF file upload under 'file' is permitted.",
                 )
+            return form, upload_obj
+        except Exception:
+            await form.close()
+            raise
 
-            def _opt_str(key: str, default: str | None = None) -> str | None:
-                val = form.get(key)
-                if val is None:
-                    return default
-                if not isinstance(val, str):
-                    raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                        detail=f"Form field '{key}' must be text.",
-                    )
-                return val
+    def _opt_form_str(form, key: str, default: str | None = None) -> str | None:
+        val = form.get(key)
+        if val is None:
+            return default
+        if not isinstance(val, str):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"Form field '{key}' must be text.",
+            )
+        return val
 
-            title_val = _opt_str("title", None)
-            doc_key_val = _opt_str("document_key", None)
-            doc_type_val = _opt_str("document_type", "client_document") or "client_document"
+    @app.get("/api/v1/matters/{matter_id}/documents", response_model=list[DocumentSummaryResponse])
+    def list_documents_in_matter(
+        matter_id: str,
+        include_archived: bool = True,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> list[DocumentSummaryResponse]:
+        user, _ = auth
+        return list_matter_documents(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            include_archived=include_archived,
+        )
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/upload",
+        response_model=UploadedDocumentResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_matter_pdf(
+        matter_id: str,
+        request: Request,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> UploadedDocumentResponse:
+        user, _ = auth
+        form, upload_obj = await _parse_bounded_pdf_upload(
+            matter_id=matter_id,
+            request=request,
+            user=user,
+            db=db,
+            runtime=runtime,
+        )
+        try:
+            title_val = _opt_form_str(form, "title", None)
+            doc_key_val = _opt_form_str(form, "document_key", None)
+            doc_type_val = _opt_form_str(form, "document_type", "client_document") or "client_document"
+            allow_dup_val = _parse_bool_form(
+                _opt_form_str(form, "allow_duplicate", None),
+                default=False,
+                field_name="allow_duplicate",
+            )
 
             return await run_in_threadpool(
                 upload_matter_document,
@@ -1002,10 +1081,81 @@ def create_app(
                 title=title_val,
                 document_key=doc_key_val,
                 document_type=doc_type_val,
+                allow_duplicate=allow_dup_val,
             )
         finally:
-            if form is not None:
-                await form.close()
+            await form.close()
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/{document_id}/versions/upload",
+        response_model=UploadedDocumentResponse,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_document_version_pdf(
+        matter_id: str,
+        document_id: str,
+        request: Request,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> UploadedDocumentResponse:
+        user, _ = auth
+        form, upload_obj = await _parse_bounded_pdf_upload(
+            matter_id=matter_id,
+            request=request,
+            user=user,
+            db=db,
+            runtime=runtime,
+        )
+        try:
+            ver_label_val = _opt_form_str(form, "version_label", None)
+            make_active_val = _parse_bool_form(
+                _opt_form_str(form, "make_active", None),
+                default=True,
+                field_name="make_active",
+            )
+            allow_dup_val = _parse_bool_form(
+                _opt_form_str(form, "allow_duplicate", None),
+                default=False,
+                field_name="allow_duplicate",
+            )
+
+            return await run_in_threadpool(
+                upload_document_version,
+                db,
+                storage=storage,
+                runtime=runtime,
+                user=user,
+                matter_id=matter_id,
+                document_id=document_id,
+                upload_file=upload_obj,
+                version_label=ver_label_val,
+                make_active=make_active_val,
+                allow_duplicate=allow_dup_val,
+            )
+        finally:
+            await form.close()
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/{document_id}/archive",
+        response_model=DocumentSummaryResponse,
+    )
+    def archive_document_endpoint(
+        matter_id: str,
+        document_id: str,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> DocumentSummaryResponse:
+        user, _ = auth
+        return archive_matter_document(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+        )
 
     @app.get("/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/download")
     def download_document_version(
@@ -1041,43 +1191,20 @@ def create_app(
     def list_document_versions(
         matter_id: str,
         document_id: str,
+        include_incomplete: bool = False,
         auth: tuple[User, UserSession] = Depends(get_current_user_session),
         db: Session = Depends(get_db),
         runtime: RuntimeConfig = Depends(get_runtime_config),
     ) -> list[DocumentVersionResponse]:
         user, _ = auth
-        try:
-            matter, _, _ = require_matter_access(
-                db, user_id=user.id, matter_id=matter_id, min_role="viewer", demo_mode=runtime.demo_mode
-            )
-        except ClientIsolationError as exc:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
-
-        versions = db.scalars(
-            select(DocumentVersion)
-            .where(
-                DocumentVersion.document_id == document_id,
-                DocumentVersion.matter_id == matter.id,
-                DocumentVersion.organization_id == matter.organization_id,
-            )
-            .order_by(DocumentVersion.created_at.asc())
-        ).all()
-        if not versions:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found in authorized matter.")
-        return [
-            DocumentVersionResponse(
-                id=v.id,
-                document_id=v.document_id,
-                matter_id=v.matter_id,
-                organization_id=v.organization_id,
-                version_label=v.version_label,
-                filename=v.filename,
-                sha256=v.sha256,
-                is_active=v.is_active,
-                created_at=v.created_at,
-            )
-            for v in versions
-        ]
+        return list_document_versions_for_matter(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+            include_incomplete=include_incomplete,
+        )
 
     @app.post(
         "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/activate",
@@ -1102,6 +1229,11 @@ def create_app(
         doc = _lock_document_for_write(db, document_id)
         if doc is None or doc.matter_id != matter.id or doc.organization_id != matter.organization_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found in authorized matter.")
+        if doc.lifecycle_state != "active":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Archived documents cannot change active versions.",
+            )
 
         target = db.scalar(
             select(DocumentVersion).where(

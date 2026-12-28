@@ -119,9 +119,19 @@ class DocumentVersionResponse(BaseModel):
     matter_id: str
     organization_id: str
     version_label: str
+    version_number: int = 1
     filename: str
+    mime_type: str = "application/pdf"
+    byte_size: int | None = None
+    page_count: int | None = None
     sha256: str
+    upload_status: str = "stored"
+    processing_status: str = "pending"
     is_active: bool
+    uploaded_by_user_id: str | None = None
+    duplicate_of_version_id: str | None = None
+    revision_of_version_id: str | None = None
+    lifecycle_state: str = "active"
     created_at: datetime
 
 
@@ -136,6 +146,7 @@ class UploadedDocumentResponse(BaseModel):
     title: str
     document_type: str
     version_label: str
+    version_number: int = 1
     filename: str
     mime_type: str
     sha256: str
@@ -145,8 +156,30 @@ class UploadedDocumentResponse(BaseModel):
     upload_status: str
     processing_status: str
     is_active: bool
+    lifecycle_state: str = "active"
     uploaded_by_user_id: str | None
+    duplicate_of_version_id: str | None = None
+    revision_of_version_id: str | None = None
     created_at: datetime
+
+
+class DocumentSummaryResponse(BaseModel):
+    """Sanitized matter document metadata and lifecycle state."""
+
+    id: str
+    matter_id: str
+    organization_id: str
+    document_key: str
+    title: str
+    document_type: str
+    lifecycle_state: str
+    active_version_id: str | None
+    version_count: int = 0
+    archived_at: datetime | None = None
+    archived_by_user_id: str | None = None
+    created_by_user_id: str | None = None
+    created_at: datetime
+    updated_at: datetime
 
 
 class CreateCitationRequest(BaseModel):

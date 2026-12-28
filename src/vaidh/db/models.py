@@ -209,6 +209,7 @@ class DocumentVersion(Base):
     __tablename__ = "document_versions"
     __table_args__ = (
         UniqueConstraint("document_id", "version_label", name="uq_doc_version_doc_label"),
+        UniqueConstraint("document_id", "version_number", name="uq_doc_version_doc_number"),
         UniqueConstraint(
             "document_id",
             "matter_id",
@@ -250,6 +251,11 @@ class DocumentVersion(Base):
             "duplicate_of_version_id IS NULL OR duplicate_of_version_id <> id",
             name="ck_doc_versions_no_self_duplicate",
         ),
+        CheckConstraint(
+            "revision_of_version_id IS NULL OR revision_of_version_id <> id",
+            name="ck_doc_versions_no_self_revision",
+        ),
+        CheckConstraint("version_number >= 1", name="ck_doc_versions_version_number_pos"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
@@ -263,6 +269,7 @@ class DocumentVersion(Base):
         String(36), ForeignKey("matters.id", ondelete="CASCADE"), index=True, nullable=False
     )
     version_label: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_number: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     filename: Mapped[str] = mapped_column(String(260), nullable=False)
     storage_uri: Mapped[str] = mapped_column(String(512), nullable=False)
     storage_backend: Mapped[str] = mapped_column(String(32), default="local", server_default="local", nullable=False)

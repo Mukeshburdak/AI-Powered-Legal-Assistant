@@ -547,14 +547,25 @@ def test_upload_storage_and_db_failure_recovery_leaves_zero_orphans(tmp_path: pa
     class _FailSecondCommitSession:
         def __init__(self, inner) -> None:
             self._inner = inner
-            self._commits = 0
+            self._fail_next_commit = False
 
         def __getattr__(self, name):
             return getattr(self._inner, name)
 
+        def flush(self, *args, **kwargs):
+            if any(
+                isinstance(obj, DocumentVersion) and obj.upload_status == "stored"
+                for obj in self._inner.dirty
+            ):
+                self._fail_next_commit = True
+            return self._inner.flush(*args, **kwargs)
+
         def commit(self) -> None:
-            self._commits += 1
-            if self._commits >= 2:
+            if self._fail_next_commit or any(
+                isinstance(obj, DocumentVersion) and obj.upload_status == "stored"
+                for obj in self._inner.dirty
+            ):
+                self._fail_next_commit = False
                 raise OperationalError("UPDATE", {}, Exception("simulated Tx2 finalize crash"))
             self._inner.commit()
 
@@ -1743,6 +1754,7 @@ def test_heartbeat_failure_and_lost_ownership_abort_upload_without_touching_reco
         def get_object_metadata(self, object_key):
             return real_storage.get_object_metadata(object_key)
 
+    pdf_bytes_hb = _build_pdf_bytes(num_pages=2, text_prefix="Heartbeat failure distinct PDF")
     monkeypatch.setattr(doc_svc, "renew_upload_lease", _failing_renew)
     with app.state.session_factory() as db:
         user_obj = db.scalar(select(User).where(User.id == owner["user"]["id"]))
@@ -1755,7 +1767,7 @@ def test_heartbeat_failure_and_lost_ownership_abort_upload_without_touching_reco
                 user=user_obj,
                 matter_id=matter["id"],
                 upload_file=UploadFile(
-                    io.BytesIO(pdf_bytes),
+                    io.BytesIO(pdf_bytes_hb),
                     filename="hb_err.pdf",
                     headers=Headers({"content-type": "application/pdf"}),
                 ),
@@ -1801,6 +1813,7 @@ def test_heartbeat_failure_and_lost_ownership_abort_upload_without_touching_reco
         def get_object_metadata(self, object_key):
             return real_storage.get_object_metadata(object_key)
 
+    pdf_bytes_fence = _build_pdf_bytes(num_pages=2, text_prefix="Epoch fence distinct PDF")
     with app.state.session_factory() as db:
         user_obj = db.scalar(select(User).where(User.id == owner["user"]["id"]))
         assert user_obj is not None
@@ -1812,7 +1825,7 @@ def test_heartbeat_failure_and_lost_ownership_abort_upload_without_touching_reco
                 user=user_obj,
                 matter_id=matter["id"],
                 upload_file=UploadFile(
-                    io.BytesIO(pdf_bytes),
+                    io.BytesIO(pdf_bytes_fence),
                     filename="stale_fence.pdf",
                     headers=Headers({"content-type": "application/pdf"}),
                 ),

@@ -115,41 +115,47 @@ def test_01_to_05_upgrade_downgrade_legacy_preservation_and_defaults(tmp_path: p
     assert "document_chunks" in set(insp.get_table_names())
     assert "document_entities" in set(insp.get_table_names())
 
-    SessionLocal = create_session_factory(eng)
-    with SessionLocal() as db:
-        # 3 & 5: Legacy document & version rows remain readable with exact Phase 2A.2 defaults
-        doc = db.scalar(select(Document).where(Document.id == "doc-a1"))
-        assert doc is not None
-        assert doc.lifecycle_state == "active"
-        assert doc.archived_at is None
-        assert doc.archived_by_user_id is None
+    with eng.connect() as conn:
+        # 3 & 5: Legacy document & version rows remain readable at 0004 with exact Phase 2A.2 defaults
+        doc_row = conn.execute(
+            text("SELECT lifecycle_state, archived_at, archived_by_user_id FROM documents WHERE id = 'doc-a1'")
+        ).mappings().one()
+        assert doc_row["lifecycle_state"] == "active"
+        assert doc_row["archived_at"] is None
+        assert doc_row["archived_by_user_id"] is None
 
-        versions = db.scalars(select(DocumentVersion).order_by(DocumentVersion.id)).all()
-        assert len(versions) == 4
-        for v in versions:
-            assert v.storage_backend == "local"
-            assert v.object_key is None
-            assert v.mime_type == "application/pdf"
-            assert v.byte_size is None
-            assert v.page_count is None
-            assert v.upload_status == "stored"
-            assert v.processing_status == "pending"
-            assert v.processing_error is None
-            assert v.processed_at is None
-            assert v.uploaded_by_user_id is None
-            assert v.duplicate_of_version_id is None
+        ver_rows = conn.execute(
+            text(
+                "SELECT storage_backend, object_key, mime_type, byte_size, page_count, "
+                "upload_status, processing_status, processing_error, processed_at, "
+                "uploaded_by_user_id, duplicate_of_version_id FROM document_versions ORDER BY id"
+            )
+        ).mappings().all()
+        assert len(ver_rows) == 4
+        for v in ver_rows:
+            assert v["storage_backend"] == "local"
+            assert v["object_key"] is None
+            assert v["mime_type"] == "application/pdf"
+            assert v["byte_size"] is None
+            assert v["page_count"] is None
+            assert v["upload_status"] == "stored"
+            assert v["processing_status"] == "pending"
+            assert v["processing_error"] is None
+            assert v["processed_at"] is None
+            assert v["uploaded_by_user_id"] is None
+            assert v["duplicate_of_version_id"] is None
 
         # 4: Legacy citation preserved cleanly
-        cit = db.scalar(select(Citation).where(Citation.citation_key == "legacy-cit-a1"))
-        assert cit is not None
-        assert cit.quoted_text == "Clause 74"
-        assert cit.document_version_id == "ver-a1"
+        cit_row = conn.execute(
+            text("SELECT quoted_text, document_version_id FROM citations WHERE citation_key = 'legacy-cit-a1'")
+        ).mappings().one()
+        assert cit_row["quoted_text"] == "Clause 74"
+        assert cit_row["document_version_id"] == "ver-a1"
 
         # 0003 active-version integrity triggers still active after 0004 in-place upgrade
         with pytest.raises(DBAPIError, match="active_version_id"):
-            db.execute(text("UPDATE documents SET active_version_id = 'ver-b1' WHERE id = 'doc-a1'"))
-            db.commit()
-        db.rollback()
+            conn.execute(text("UPDATE documents SET active_version_id = 'ver-b1' WHERE id = 'doc-a1'"))
+        conn.rollback()
     eng.dispose()
 
     # 2. Downgrade 0004 -> 0003 preserves existing records & restores 0003 triggers cleanly, then re-upgrade 0004
@@ -179,6 +185,13 @@ def test_01_to_05_upgrade_downgrade_legacy_preservation_and_defaults(tmp_path: p
     alembic_command.upgrade(cfg, "head")
     eng = create_db_engine(db_url)
     assert {"document_chunks", "document_entities"}.issubset(set(inspect(eng).get_table_names()))
+    SessionLocal = create_session_factory(eng)
+    with SessionLocal() as db:
+        doc = db.scalar(select(Document).where(Document.id == "doc-a1"))
+        assert doc is not None and doc.lifecycle_state == "active"
+        versions = db.scalars(select(DocumentVersion).order_by(DocumentVersion.id)).all()
+        assert len(versions) == 4
+        assert all(v.version_number == 1 for v in versions)
     eng.dispose()
 
 
@@ -525,3 +538,177 @@ def test_16_postgres_ddl_compilation_for_migration_0004() -> None:
     assert "DROP TABLE document_entities" in down_ddl
     assert "DROP TABLE document_chunks" in down_ddl
     assert "fk_doc_versions_scoped_duplicate" in down_ddl
+
+
+def test_17_to_21_migration_0005_version_integrity_and_pg_ddl(tmp_path: pathlib.Path) -> None:
+    """Covers migration 0005: version_number backfill/uniqueness, downgrade reversibility, revision scope & PG DDL."""
+    db_file = tmp_path / "m0005.sqlite3"
+    db_url = f"sqlite+pysqlite:///{db_file.as_posix()}"
+    cfg = _alembic_cfg(db_url)
+
+    # Seed multi-version legacy rows at 0004 before upgrading to 0005
+    alembic_command.upgrade(cfg, "0004_phase2a_persistent_docs")
+    eng = create_db_engine(db_url)
+    with eng.begin() as conn:
+        _seed_two_tenants_sql(conn)
+        conn.execute(
+            text(
+                "INSERT INTO document_versions "
+                "(id, document_id, organization_id, matter_id, version_label, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                "VALUES "
+                "('ver-a1-v2', 'doc-a1', 'org-a', 'mat-a1', 'v2', 'a1_v2.pdf', 'vault://mat-a1/a1_v2.pdf', 'a1v2sha', 0, '{}', '2099-01-01 00:00:01'), "
+                "('ver-a1-v3', 'doc-a1', 'org-a', 'mat-a1', 'v3', 'a1_v3.pdf', 'vault://mat-a1/a1_v3.pdf', 'a1v3sha', 0, '{}', '2099-01-01 00:00:02')"
+            )
+        )
+    eng.dispose()
+
+    # 17: Upgrade 0004 -> 0005 deterministically backfills version_number per document & adds constraints
+    alembic_command.upgrade(cfg, "head")
+    eng = create_db_engine(db_url)
+    cols = {c["name"]: c for c in inspect(eng).get_columns("document_versions")}
+    assert "version_number" in cols
+    assert cols["version_number"]["nullable"] is False
+
+    SessionLocal = create_session_factory(eng)
+    with SessionLocal() as db:
+        doc_a1_vers = db.scalars(
+            select(DocumentVersion)
+            .where(DocumentVersion.document_id == "doc-a1")
+            .order_by(DocumentVersion.version_number.asc())
+        ).all()
+        assert [(v.id, v.version_number) for v in doc_a1_vers] == [
+            ("ver-a1", 1),
+            ("ver-a1-v2", 2),
+            ("ver-a1-v3", 3),
+        ]
+        # Independent document retains version_number=1 without cross-document collision
+        ver_a2 = db.scalar(select(DocumentVersion).where(DocumentVersion.id == "ver-a2"))
+        assert ver_a2 is not None and ver_a2.version_number == 1
+
+        # Same-document duplicate version_number rejected; version_number < 1 rejected
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text(
+                    "INSERT INTO document_versions "
+                    "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                    "VALUES ('ver-a1-dupnum', 'doc-a1', 'org-a', 'mat-a1', 'v4', 2, 'x.pdf', 'vault://m/x.pdf', 'xsha', 0, '{}', '2026-12-27T13:00:00Z')"
+                )
+            )
+            db.commit()
+        db.rollback()
+
+        with pytest.raises(IntegrityError):
+            db.execute(
+                text(
+                    "INSERT INTO document_versions "
+                    "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                    "VALUES ('ver-a1-zero', 'doc-a1', 'org-a', 'mat-a1', 'v0', 0, 'x.pdf', 'vault://m/x.pdf', 'zsha', 0, '{}', '2026-12-27T13:00:00Z')"
+                )
+            )
+            db.commit()
+        db.rollback()
+
+        # 19: revision_of_version_id allows same-(doc, matter, org), rejects self/cross-doc/cross-matter/cross-org & scope mutation
+        db.execute(
+            text(
+                "INSERT INTO document_versions "
+                "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, revision_of_version_id, metadata_json, created_at) "
+                "VALUES ('ver-a1-v4', 'doc-a1', 'org-a', 'mat-a1', 'v4', 4, 'v4.pdf', 'vault://m/v4.pdf', 'v4sha', 0, 'ver-a1', '{}', '2026-12-27T14:00:00Z')"
+            )
+        )
+        db.commit()
+
+        for bad_id, bad_rev in [
+            ("ver-self-rev", "ver-self-rev"),      # self-revision
+            ("ver-xdoc-rev", "ver-a1-dup"),        # same matter & org, different document
+            ("ver-xmat-rev", "ver-a2"),            # same org, different matter
+            ("ver-xorg-rev", "ver-b1"),            # different organization
+        ]:
+            with pytest.raises(DBAPIError, match="revision_of_version_id|CHECK constraint"):
+                db.execute(
+                    text(
+                        "INSERT INTO document_versions "
+                        "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, revision_of_version_id, metadata_json, created_at) "
+                        "VALUES (:id, 'doc-a1', 'org-a', 'mat-a1', :lbl, 5, 'bad.pdf', 'vault://m/b.pdf', :sha, 0, :rev, '{}', '2026-12-27T15:00:00Z')"
+                    ),
+                    {"id": bad_id, "lbl": bad_id, "sha": bad_id, "rev": bad_rev},
+                )
+                db.commit()
+            db.rollback()
+
+        with pytest.raises(DBAPIError, match="revision_of_version_id"):
+            db.execute(text("UPDATE document_versions SET revision_of_version_id = 'ver-a1-v2' WHERE id = 'ver-a1-v2'"))
+            db.commit()
+        db.rollback()
+
+        # Updating ownership scope of a version referenced as revision_of_version_id is rejected
+        db.execute(
+            text("UPDATE document_versions SET revision_of_version_id = 'ver-a1-v2' WHERE id = 'ver-a1-v4'")
+        )
+        db.commit()
+        with pytest.raises(DBAPIError, match="revision_of_version_id"):
+            db.execute(text("UPDATE document_versions SET document_id = 'doc-a1-dup' WHERE id = 'ver-a1-v2'"))
+            db.commit()
+        db.rollback()
+
+        # Deleting a referenced revision target sets revision_of_version_id to NULL cleanly
+        db.execute(text("DELETE FROM document_versions WHERE id = 'ver-a1-v2'"))
+        db.commit()
+        ref_after_del = db.execute(
+            text("SELECT revision_of_version_id FROM document_versions WHERE id = 'ver-a1-v4'")
+        ).scalar_one()
+        assert ref_after_del is None
+    eng.dispose()
+
+    # 18: Downgrade 0005 -> 0004 removes version_number cleanly while keeping rows & 0003/0004 triggers intact
+    alembic_command.downgrade(cfg, "0004_phase2a_persistent_docs")
+    eng = create_db_engine(db_url)
+    cols_0004 = {c["name"] for c in inspect(eng).get_columns("document_versions")}
+    assert "version_number" not in cols_0004
+    with eng.connect() as conn:
+        assert conn.execute(text("SELECT COUNT(*) FROM document_versions")).scalar_one() == 6
+        with pytest.raises(DBAPIError, match="active_version_id"):
+            conn.execute(text("UPDATE documents SET active_version_id = 'ver-b1' WHERE id = 'doc-a1'"))
+        conn.rollback()
+    eng.dispose()
+
+    alembic_command.upgrade(cfg, "head")
+    eng = create_db_engine(db_url)
+    assert "version_number" in {c["name"] for c in inspect(eng).get_columns("document_versions")}
+    eng.dispose()
+
+    # 20: PostgreSQL offline DDL verification for 0005 upgrade & downgrade
+    env = os.environ.copy()
+    env["VAIDH_DATABASE_URL"] = "postgresql+psycopg://vaidh:secret@localhost:5432/vaidh"
+    env["VAIDH_SESSION_SECRET"] = "ephemeral-ci-ddl-check-secret-0123456789abcdef"
+
+    up_proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "0004_phase2a_persistent_docs:0005_phase2a_version_integrity", "--sql"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    up_ddl = up_proc.stdout
+    for snippet in (
+        "ADD COLUMN version_number",
+        "uq_doc_version_doc_number",
+        "ck_doc_versions_version_number_pos",
+        "ck_doc_versions_no_self_revision",
+        "fk_doc_versions_scoped_revision",
+        "ON DELETE SET NULL (revision_of_version_id)",
+    ):
+        assert snippet in up_ddl, f"Missing PG 0005 upgrade DDL snippet: {snippet}"
+
+    down_proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "downgrade", "0005_phase2a_version_integrity:0004_phase2a_persistent_docs", "--sql"],
+        cwd=str(REPO_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    down_ddl = down_proc.stdout
+    assert "DROP CONSTRAINT IF EXISTS fk_doc_versions_scoped_revision" in down_ddl
+    assert "DROP COLUMN version_number" in down_ddl
