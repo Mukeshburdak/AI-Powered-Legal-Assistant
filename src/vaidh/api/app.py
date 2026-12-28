@@ -38,6 +38,10 @@ from vaidh.api.document_service import (
     upload_document_version,
     upload_matter_document,
 )
+from vaidh.api.processing_service import (
+    get_document_version_processing_status,
+    process_document_version,
+)
 from vaidh.api.rate_limit import SlidingWindowRateLimiter
 from vaidh.api.schemas import (
     AuditEventResponse,
@@ -46,6 +50,7 @@ from vaidh.api.schemas import (
     CreateCitationRequest,
     CreateMatterRequest,
     CreateOrganizationRequest,
+    DocumentProcessingStatusResponse,
     DocumentSummaryResponse,
     DocumentVersionResponse,
     GrantMatterMemberRequest,
@@ -53,6 +58,7 @@ from vaidh.api.schemas import (
     MatterResponse,
     MeResponse,
     OrganizationSummary,
+    ProcessDocumentVersionRequest,
     PublicSearchRequest,
     RegisterDocumentVersionRequest,
     RegisterRequest,
@@ -148,14 +154,22 @@ def _clear_session_cookies(response: Response, *, runtime: RuntimeConfig) -> Non
     )
 
 
-def _enforce_rate_limit(app: FastAPI, *, scope: str, ip: str, identifier: str) -> None:
-    limiter: SlidingWindowRateLimiter = app.state.auth_rate_limiter
+def _enforce_rate_limit(
+    app: FastAPI,
+    *,
+    scope: str,
+    ip: str,
+    identifier: str,
+    limiter: SlidingWindowRateLimiter | None = None,
+    detail: str = "Too many authentication attempts. Please try again later.",
+) -> None:
+    target_limiter = limiter or app.state.auth_rate_limiter
     for key in (f"{scope}:ip:{ip}", f"{scope}:id:{identifier}"):
-        allowed, retry_after = limiter.check_and_record(key)
+        allowed, retry_after = target_limiter.check_and_record(key)
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Too many authentication attempts. Please try again later.",
+                detail=detail,
                 headers={"Retry-After": str(retry_after)},
             )
 
@@ -267,6 +281,10 @@ def create_app(
     app.state.auth_rate_limiter = SlidingWindowRateLimiter(
         max_attempts=rt.auth_rate_limit_max_attempts,
         window_seconds=rt.auth_rate_limit_window_seconds,
+    )
+    app.state.processing_rate_limiter = SlidingWindowRateLimiter(
+        max_attempts=rt.processing_rate_limit_max_attempts,
+        window_seconds=rt.processing_rate_limit_window_seconds,
     )
 
     @app.exception_handler(Exception)
@@ -1155,6 +1173,106 @@ def create_app(
             user=user,
             matter_id=matter_id,
             document_id=document_id,
+        )
+
+    @app.get(
+        "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/processing",
+        response_model=DocumentProcessingStatusResponse,
+    )
+    def get_document_version_processing_endpoint(
+        matter_id: str,
+        document_id: str,
+        version_id: str,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> DocumentProcessingStatusResponse:
+        user, _ = auth
+        return get_document_version_processing_status(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+            version_id=version_id,
+        )
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/process",
+        response_model=DocumentProcessingStatusResponse,
+    )
+    async def process_document_version_endpoint(
+        matter_id: str,
+        document_id: str,
+        version_id: str,
+        request: Request,
+        payload: ProcessDocumentVersionRequest | None = None,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> DocumentProcessingStatusResponse:
+        user, _ = auth
+        _enforce_rate_limit(
+            app,
+            scope="doc_process",
+            ip=get_client_ip(request, runtime),
+            identifier=f"{user.id}:{matter_id}",
+            limiter=app.state.processing_rate_limiter,
+            detail="Too many document processing requests. Please try again later.",
+        )
+        req_opts = payload or ProcessDocumentVersionRequest()
+        return await run_in_threadpool(
+            process_document_version,
+            db,
+            storage=storage,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+            version_id=version_id,
+            language=req_opts.language,
+            force_ocr=req_opts.force_ocr,
+            retry_only=False,
+        )
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/process/retry",
+        response_model=DocumentProcessingStatusResponse,
+    )
+    async def retry_document_version_processing_endpoint(
+        matter_id: str,
+        document_id: str,
+        version_id: str,
+        request: Request,
+        payload: ProcessDocumentVersionRequest | None = None,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+        storage: ObjectStorageBackend = Depends(get_storage_backend),
+    ) -> DocumentProcessingStatusResponse:
+        user, _ = auth
+        _enforce_rate_limit(
+            app,
+            scope="doc_process_retry",
+            ip=get_client_ip(request, runtime),
+            identifier=f"{user.id}:{matter_id}",
+            limiter=app.state.processing_rate_limiter,
+            detail="Too many document processing requests. Please try again later.",
+        )
+        req_opts = payload or ProcessDocumentVersionRequest()
+        return await run_in_threadpool(
+            process_document_version,
+            db,
+            storage=storage,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            document_id=document_id,
+            version_id=version_id,
+            language=req_opts.language,
+            force_ocr=req_opts.force_ocr,
+            retry_only=True,
         )
 
     @app.get("/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/download")

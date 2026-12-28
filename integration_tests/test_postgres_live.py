@@ -1204,3 +1204,90 @@ def test_sec15_postgres_versioning_duplicates_and_archive(tmp_path: pathlib.Path
             cleanup_engine.dispose()
 
 
+def test_sec16_postgres_processing_chunks_entities(tmp_path: pathlib.Path) -> None:
+    """Verify PostgreSQL Phase 2A.5 processing, idempotent reuse, chunks, and entities."""
+    import pymupdf
+
+    pg_url = _require_postgres_url()
+    run_id = uuid.uuid4().hex[:10]
+    storage_root = tmp_path / f"pg_proc_{run_id}"
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret=f"pg-proc-secret-{run_id}-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        storage_backend="local",
+        storage_root=storage_root,
+    )
+
+    def _pdf(text_str: str) -> bytes:
+        d = pymupdf.open()
+        p = d.new_page()
+        p.insert_text((72, 72), text_str)
+        raw = d.tobytes()
+        d.close()
+        return raw
+
+    app = create_app(runtime_config=rt, auto_migrate=True)
+    created_orgs: list[str] = []
+    created_users: list[str] = []
+    try:
+        with TestClient(app) as client:
+            reg = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"pg_proc_{run_id}@lex.example",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "PG Proc",
+                    "organization_name": f"PG Proc Org {run_id}",
+                },
+            )
+            assert reg.status_code == 201
+            body = reg.json()
+            org_id = body["organizations"][0]["id"]
+            created_orgs.append(org_id)
+            created_users.append(body["user"]["id"])
+            hdr = {"Authorization": f"Bearer {body['access_token']}"}
+            matter_id = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_id, "matter_code": f"PGP-{run_id}", "title": "PG Proc Matter"},
+                headers=hdr,
+            ).json()["id"]
+
+            up = client.post(
+                f"/api/v1/matters/{matter_id}/documents/upload",
+                files={"file": ("proc.pdf", _pdf("Claim INR 250,000 dated 15 June 2026 under Section 74."), "application/pdf")},
+                headers=hdr,
+            )
+            assert up.status_code == 201
+            doc_id, ver_id = up.json()["document_id"], up.json()["version_id"]
+
+            proc = client.post(
+                f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
+                json={"language": "en", "force_ocr": False},
+                headers=hdr,
+            )
+            assert proc.status_code == 200, proc.text
+            pjson = proc.json()
+            assert pjson["processing_status"] == "completed"
+            assert pjson["chunk_count"] == 1
+            assert pjson["entity_count"] >= 3
+
+            again = client.post(
+                f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
+                headers=hdr,
+            )
+            assert again.status_code == 200 and again.json()["idempotent_reuse"] is True
+    finally:
+        cleanup_engine = create_db_engine(pg_url)
+        try:
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_orgs, user_ids=created_users)
+        finally:
+            cleanup_engine.dispose()
+
+

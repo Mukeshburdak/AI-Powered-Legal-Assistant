@@ -46,6 +46,12 @@ class RuntimeConfig:
     upload_lease_ttl_seconds: int = 300
     upload_lease_heartbeat_seconds: int = 60
     recovery_claim_ttl_seconds: int = 120
+    processing_rate_limit_max_attempts: int = 30
+    processing_rate_limit_window_seconds: int = 300
+    processing_lease_ttl_seconds: int = 300
+    processing_lease_heartbeat_seconds: int = 60
+    processing_heartbeat_shutdown_timeout_seconds: float = 5.0
+    max_ocr_pages_per_document: int = 25
     max_pdf_pages: int = 200
     max_extracted_text_chars: int = 1_000_000
     trusted_proxies: tuple[str, ...] = ()
@@ -166,6 +172,23 @@ class RuntimeConfig:
                 1, int(os.environ.get("VAIDH_UPLOAD_LEASE_HEARTBEAT_SECONDS", "60"))
             ),
             recovery_claim_ttl_seconds=max(10, int(os.environ.get("VAIDH_RECOVERY_CLAIM_TTL_SECONDS", "120"))),
+            processing_rate_limit_max_attempts=max(
+                1, int(os.environ.get("VAIDH_PROCESSING_RATE_LIMIT_MAX_ATTEMPTS", "30"))
+            ),
+            processing_rate_limit_window_seconds=max(
+                10, int(os.environ.get("VAIDH_PROCESSING_RATE_LIMIT_WINDOW_SECONDS", "300"))
+            ),
+            processing_lease_ttl_seconds=max(
+                10, int(os.environ.get("VAIDH_PROCESSING_LEASE_TTL_SECONDS", "300"))
+            ),
+            processing_lease_heartbeat_seconds=max(
+                1, int(os.environ.get("VAIDH_PROCESSING_LEASE_HEARTBEAT_SECONDS", "60"))
+            ),
+            processing_heartbeat_shutdown_timeout_seconds=max(
+                0.05,
+                float(os.environ.get("VAIDH_PROCESSING_HEARTBEAT_SHUTDOWN_TIMEOUT_SECONDS", "5.0")),
+            ),
+            max_ocr_pages_per_document=max(1, int(os.environ.get("VAIDH_MAX_OCR_PAGES", "25"))),
             max_pdf_pages=max(1, int(os.environ.get("VAIDH_MAX_PDF_PAGES", "200"))),
             max_extracted_text_chars=max(1000, int(os.environ.get("VAIDH_MAX_EXTRACTED_TEXT_CHARS", "1000000"))),
             trusted_proxies=tuple(trusted_proxies_list),

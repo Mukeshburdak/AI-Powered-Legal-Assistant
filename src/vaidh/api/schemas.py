@@ -182,6 +182,37 @@ class DocumentSummaryResponse(BaseModel):
     updated_at: datetime
 
 
+class ProcessDocumentVersionRequest(BaseModel):
+    """Parameters for triggering persistent extraction, OCR, NER, and chunking."""
+
+    language: str = Field(default="en", pattern="^(en|hi)$")
+    force_ocr: bool = False
+
+
+class DocumentProcessingStatusResponse(BaseModel):
+    """Sanitized document-version processing status and counts (never exposes private text or paths)."""
+
+    document_id: str
+    version_id: str
+    matter_id: str
+    organization_id: str
+    version_label: str
+    version_number: int = 1
+    lifecycle_state: str = "active"
+    upload_status: str = "stored"
+    processing_status: str
+    processing_error: str | None = None
+    processed_at: datetime | None = None
+    page_count: int | None = None
+    extracted_char_count: int = 0
+    chunk_count: int = 0
+    entity_count: int = 0
+    language: str | None = None
+    extraction_methods: list[str] = Field(default_factory=list)
+    ocr_pages: list[int] = Field(default_factory=list)
+    idempotent_reuse: bool = False
+
+
 class CreateCitationRequest(BaseModel):
     citation_key: str = Field(min_length=1, max_length=160)
     document_id: str = Field(min_length=1, max_length=36)
