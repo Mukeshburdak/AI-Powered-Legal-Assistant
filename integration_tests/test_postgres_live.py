@@ -1291,3 +1291,121 @@ def test_sec16_postgres_processing_chunks_entities(tmp_path: pathlib.Path) -> No
             cleanup_engine.dispose()
 
 
+def test_sec17_postgres_processing_jobs_schema_constraints() -> None:
+    """Verify PostgreSQL 16 Phase 2B.2 processing_jobs constraints, active partial index, parent FK & cascade."""
+    pg_url = _require_postgres_url()
+    alembic_command.upgrade(_make_alembic_cfg(pg_url), "head")
+
+    run_id = uuid.uuid4().hex[:10]
+    engine = create_db_engine(pg_url)
+    org1, org2 = f"pg-pj-o1-{run_id}", f"pg-pj-o2-{run_id}"
+    mat1, mat2 = f"pg-pj-m1-{run_id}", f"pg-pj-m2-{run_id}"
+    doc1, doc2 = f"pg-pj-d1-{run_id}", f"pg-pj-d2-{run_id}"
+    v1, v2, v_other = f"pg-pj-v1-{run_id}", f"pg-pj-v2-{run_id}", f"pg-pj-vo-{run_id}"
+    sha = hashlib.sha256(f"pg-pj-{run_id}".encode("utf-8")).hexdigest()
+
+    try:
+        with engine.connect() as conn:
+            conn.execute(
+                text("INSERT INTO organizations (id, slug, name, is_demo, created_at) VALUES (:o1, :o1, :o1, FALSE, NOW()), (:o2, :o2, :o2, FALSE, NOW())"),
+                {"o1": org1, "o2": org2},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO matters (id, organization_id, matter_code, title, status, is_demo, created_at, updated_at) "
+                    "VALUES (:m1, :o1, :m1, 'M1', 'active', FALSE, NOW(), NOW()), (:m2, :o2, :m2, 'M2', 'active', FALSE, NOW(), NOW())"
+                ),
+                {"m1": mat1, "o1": org1, "m2": mat2, "o2": org2},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO documents (id, organization_id, matter_id, document_key, title, document_type, created_at, updated_at) "
+                    "VALUES (:d1, :o1, :m1, :d1, 'D1', 'petition', NOW(), NOW()), (:d2, :o2, :m2, :d2, 'D2', 'note', NOW(), NOW())"
+                ),
+                {"d1": doc1, "o1": org1, "m1": mat1, "d2": doc2, "o2": org2, "m2": mat2},
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO document_versions "
+                    "(id, document_id, organization_id, matter_id, version_label, version_number, filename, storage_uri, sha256, is_active, metadata_json, created_at) "
+                    "VALUES "
+                    "(:v1, :d1, :o1, :m1, 'v1', 1, 'v1.pdf', 'vault://m1/v1.pdf', :sha, FALSE, '{}'::jsonb, NOW()), "
+                    "(:v2, :d1, :o1, :m1, 'v2', 2, 'v2.pdf', 'vault://m1/v2.pdf', :sha, TRUE, '{}'::jsonb, NOW()), "
+                    "(:vo, :d2, :o2, :m2, 'v1', 1, 'vo.pdf', 'vault://m2/vo.pdf', :sha, TRUE, '{}'::jsonb, NOW())"
+                ),
+                {"v1": v1, "v2": v2, "vo": v_other, "d1": doc1, "d2": doc2, "o1": org1, "o2": org2, "m1": mat1, "m2": mat2, "sha": sha},
+            )
+            conn.commit()
+
+            j_dlq = f"pg-jdlq-{run_id}"
+            j_comp = f"pg-jcmp-{run_id}"
+            j_q1 = f"pg-jq1-{run_id}"
+            j_v2 = f"pg-jv2-{run_id}"
+            conn.execute(
+                text(
+                    "INSERT INTO processing_jobs (id, organization_id, matter_id, document_id, document_version_id, status, attempt_count, max_attempts, available_at, queued_at) "
+                    "VALUES "
+                    "(:dlq, :o1, :m1, :d1, :v1, 'dead_letter', 3, 3, NOW(), NOW()), "
+                    "(:cmp, :o1, :m1, :d1, :v1, 'completed', 1, 3, NOW(), NOW()), "
+                    "(:q1, :o1, :m1, :d1, :v1, 'queued', 0, 3, NOW(), NOW()), "
+                    "(:jv2, :o1, :m1, :d1, :v2, 'running', 1, 3, NOW(), NOW())"
+                ),
+                {"dlq": j_dlq, "cmp": j_comp, "q1": j_q1, "jv2": j_v2, "o1": org1, "m1": mat1, "d1": doc1, "v1": v1, "v2": v2},
+            )
+            conn.commit()
+
+            # Duplicate active job on same version/type rejected by uq_proc_jobs_active_version_type
+            with pytest.raises(IntegrityError):
+                conn.execute(
+                    text(
+                        "INSERT INTO processing_jobs (id, organization_id, matter_id, document_id, document_version_id, status, available_at, queued_at) "
+                        "VALUES (:id, :o1, :m1, :d1, :v1, 'running', NOW(), NOW())"
+                    ),
+                    {"id": f"pg-jdup-{run_id}", "o1": org1, "m1": mat1, "d1": doc1, "v1": v1},
+                )
+                conn.commit()
+            conn.rollback()
+
+            # Cross-version parent_job_id rejected by fk_proc_jobs_scoped_parent
+            with pytest.raises(IntegrityError):
+                conn.execute(
+                    text(
+                        "INSERT INTO processing_jobs (id, organization_id, matter_id, document_id, document_version_id, parent_job_id, status, available_at, queued_at) "
+                        "VALUES (:id, :o1, :m1, :d1, :v1, :bad_p, 'completed', NOW(), NOW())"
+                    ),
+                    {"id": f"pg-jxp-{run_id}", "o1": org1, "m1": mat1, "d1": doc1, "v1": v1, "bad_p": j_v2},
+                )
+                conn.commit()
+            conn.rollback()
+
+            # Deleting parent job sets only parent_job_id = NULL via ON DELETE SET NULL (parent_job_id)
+            j_child = f"pg-jch-{run_id}"
+            conn.execute(
+                text(
+                    "INSERT INTO processing_jobs (id, organization_id, matter_id, document_id, document_version_id, parent_job_id, status, available_at, queued_at) "
+                    "VALUES (:id, :o1, :m1, :d1, :v1, :p, 'completed', NOW(), NOW())"
+                ),
+                {"id": j_child, "o1": org1, "m1": mat1, "d1": doc1, "v1": v1, "p": j_dlq},
+            )
+            conn.commit()
+            conn.execute(text("DELETE FROM processing_jobs WHERE id = :p"), {"p": j_dlq})
+            conn.commit()
+            assert (
+                conn.execute(text("SELECT parent_job_id FROM processing_jobs WHERE id = :id"), {"id": j_child}).scalar_one()
+                is None
+            )
+
+            # Deleting document_version cascades its processing_jobs cleanly
+            conn.execute(text("DELETE FROM document_versions WHERE id = :v1"), {"v1": v1})
+            conn.commit()
+            assert (
+                conn.execute(text("SELECT COUNT(*) FROM processing_jobs WHERE document_version_id = :v1"), {"v1": v1}).scalar_one()
+                == 0
+            )
+    finally:
+        try:
+            _cleanup_postgres_entities(engine, org_ids=[org1, org2])
+        finally:
+            engine.dispose()
+
+

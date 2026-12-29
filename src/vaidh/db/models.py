@@ -314,6 +314,11 @@ class DocumentVersion(Base):
         cascade="all, delete-orphan",
         foreign_keys="[DocumentEntity.document_version_id]",
     )
+    processing_jobs: Mapped[list["ProcessingJob"]] = relationship(
+        back_populates="document_version",
+        cascade="all, delete-orphan",
+        foreign_keys="[ProcessingJob.document_version_id]",
+    )
 
 
 class DocumentChunk(Base):
@@ -490,3 +495,113 @@ class SecurityAuditEvent(Base):
     target_matter_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
+class ProcessingJob(Base):
+    """Persistent PostgreSQL/SQLite job queue record scoped strictly to tenant, matter, doc, and version."""
+
+    __tablename__ = "processing_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "document_version_id",
+            "document_id",
+            "matter_id",
+            "organization_id",
+            "id",
+            name="uq_proc_jobs_scope_id",
+        ),
+        ForeignKeyConstraint(
+            ["matter_id", "organization_id"],
+            ["matters.id", "matters.organization_id"],
+            name="fk_proc_jobs_matter_org",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id"],
+            ["documents.id", "documents.matter_id", "documents.organization_id"],
+            name="fk_proc_jobs_doc_scope",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["document_id", "matter_id", "organization_id", "document_version_id"],
+            [
+                "document_versions.document_id",
+                "document_versions.matter_id",
+                "document_versions.organization_id",
+                "document_versions.id",
+            ],
+            name="fk_proc_jobs_version_scope",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "uq_proc_jobs_active_version_type",
+            "document_version_id",
+            "job_type",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+            sqlite_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_proc_jobs_claim_ready", "status", "available_at", "priority", "queued_at"),
+        Index("ix_proc_jobs_org_status", "organization_id", "status"),
+        Index("ix_proc_jobs_running_lease", "status", "lease_expires_at"),
+        Index("ix_proc_jobs_matter_status", "matter_id", "status", "queued_at"),
+        Index("ix_proc_jobs_version_history", "document_version_id", "queued_at"),
+        CheckConstraint("length(trim(job_type)) > 0", name="ck_proc_jobs_job_type_nonempty"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'completed', 'dead_letter', 'canceled')",
+            name="ck_proc_jobs_status",
+        ),
+        CheckConstraint("language IN ('en', 'hi')", name="ck_proc_jobs_language"),
+        CheckConstraint(
+            "attempt_count >= 0 AND max_attempts >= 1 AND attempt_count <= max_attempts",
+            name="ck_proc_jobs_attempts",
+        ),
+        CheckConstraint("priority >= 0", name="ck_proc_jobs_priority"),
+        CheckConstraint("lease_epoch >= 0", name="ck_proc_jobs_epoch"),
+        CheckConstraint("parent_job_id IS NULL OR parent_job_id <> id", name="ck_proc_jobs_no_self_parent"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid4_str)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    matter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("matters.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("documents.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    document_version_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("document_versions.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    requested_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    parent_job_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("processing_jobs.id", ondelete="SET NULL"), nullable=True
+    )
+    job_type: Mapped[str] = mapped_column(
+        String(32), default="extract_ocr_ner_chunk", server_default="extract_ocr_ner_chunk", nullable=False
+    )
+    language: Mapped[str] = mapped_column(String(16), default="en", server_default="en", nullable=False)
+    force_ocr: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="queued", server_default="queued", nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, default=100, server_default="100", nullable=False)
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3, server_default="3", nullable=False)
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    queued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    worker_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    lease_epoch: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    document_version: Mapped["DocumentVersion"] = relationship(
+        back_populates="processing_jobs",
+        foreign_keys=[document_version_id],
+    )
