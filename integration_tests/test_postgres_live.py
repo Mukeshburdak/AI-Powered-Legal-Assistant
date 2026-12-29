@@ -1294,7 +1294,7 @@ def test_sec16_postgres_processing_chunks_entities(tmp_path: pathlib.Path) -> No
 def test_sec17_postgres_processing_jobs_schema_constraints() -> None:
     """Verify PostgreSQL 16 Phase 2B.2 processing_jobs constraints, active partial index, parent FK & cascade."""
     pg_url = _require_postgres_url()
-    alembic_command.upgrade(_make_alembic_cfg(pg_url), "head")
+    run_migrations(pg_url, project_root=REPO_ROOT)
 
     run_id = uuid.uuid4().hex[:10]
     engine = create_db_engine(pg_url)

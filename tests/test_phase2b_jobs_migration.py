@@ -491,3 +491,78 @@ def test_14_postgres_ddl_compilation_for_migration_0006() -> None:
     down_ddl = down_proc.stdout
     assert "DROP CONSTRAINT IF EXISTS fk_proc_jobs_scoped_parent" in down_ddl
     assert "DROP TABLE processing_jobs" in down_ddl
+
+
+def test_15_postgres_live_module_has_no_undefined_globals() -> None:
+    """Verify integration_tests/test_postgres_live.py compiles cleanly and references no undefined globals."""
+    import ast
+    import builtins
+    import importlib.util
+
+    pg_test_path = REPO_ROOT / "integration_tests" / "test_postgres_live.py"
+    source = pg_test_path.read_text(encoding="utf-8")
+    tree = ast.parse(source, filename=str(pg_test_path))
+
+    spec = importlib.util.spec_from_file_location("_vaidh_pg_live_check", pg_test_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    known_globals = set(vars(mod).keys()) | set(dir(builtins))
+
+    def _bound_in_node(fn_node: ast.AST) -> set[str]:
+        bound: set[str] = set()
+        if isinstance(fn_node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for arg in (
+                list(fn_node.args.posonlyargs)
+                + list(fn_node.args.args)
+                + list(fn_node.args.kwonlyargs)
+            ):
+                bound.add(arg.arg)
+            if fn_node.args.vararg:
+                bound.add(fn_node.args.vararg.arg)
+            if fn_node.args.kwarg:
+                bound.add(fn_node.args.kwarg.arg)
+        for sub in ast.walk(fn_node):
+            if sub is not fn_node and isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                bound.add(sub.name)
+            elif isinstance(sub, ast.Name) and isinstance(sub.ctx, (ast.Store, ast.Del)):
+                bound.add(sub.id)
+            elif isinstance(sub, ast.ExceptHandler) and sub.name:
+                bound.add(sub.name)
+            elif isinstance(sub, (ast.Import, ast.ImportFrom)):
+                for alias in sub.names:
+                    bound.add((alias.asname or alias.name.split(".")[0]))
+            elif isinstance(sub, ast.comprehension):
+                for tgt in ast.walk(sub.target):
+                    if isinstance(tgt, ast.Name):
+                        bound.add(tgt.id)
+        return bound
+
+    def _check_scope(node: ast.FunctionDef | ast.AsyncFunctionDef, outer_bound: set[str]) -> list[str]:
+        local_bound = outer_bound | _bound_in_node(node)
+        missing: list[str] = []
+        # Walk direct body without recursing into nested defs (which get their own outer_bound)
+        stack: list[ast.AST] = list(node.body)
+        while stack:
+            cur = stack.pop()
+            if isinstance(cur, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                missing.extend(_check_scope(cur, local_bound))
+                continue
+            if isinstance(cur, ast.Lambda):
+                lam_bound = local_bound | {a.arg for a in cur.args.args + cur.args.posonlyargs + cur.args.kwonlyargs}
+                for sub in ast.walk(cur.body):
+                    if isinstance(sub, ast.Name) and isinstance(sub.ctx, ast.Load) and sub.id not in lam_bound and sub.id not in known_globals:
+                        missing.append(f"{node.name}:{sub.lineno}:{sub.id}")
+                continue
+            if isinstance(cur, ast.Name) and isinstance(cur.ctx, ast.Load):
+                if cur.id not in local_bound and cur.id not in known_globals:
+                    missing.append(f"{node.name}:{cur.lineno}:{cur.id}")
+            stack.extend(ast.iter_child_nodes(cur))
+        return missing
+
+    undefined: list[str] = []
+    for top in tree.body:
+        if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            undefined.extend(_check_scope(top, set()))
+    assert undefined == [], f"Undefined globals in test_postgres_live.py: {undefined}"
