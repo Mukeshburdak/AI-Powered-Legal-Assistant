@@ -1,4 +1,8 @@
-"""Matter-scoped durable PDF processing orchestration (extraction, OCR, NER, chunking)."""
+"""Matter-scoped durable PDF processing orchestration (extraction, OCR, NER, chunking).
+
+Canonical multi-table lock acquisition order across claim, heartbeat, completion, retry, and recovery:
+    Organization -> Document -> DocumentVersion -> ProcessingJob
+"""
 
 from __future__ import annotations
 
@@ -30,7 +34,15 @@ from vaidh.api.document_service import (
 from vaidh.api.schemas import DocumentProcessingStatusResponse
 from vaidh.config.runtime import RuntimeConfig
 from vaidh.config.settings import ChunkConfig, OCRConfig, PDFConfig, resolve_project_root
-from vaidh.db.models import Document, DocumentChunk, DocumentEntity, DocumentVersion, Matter, User
+from vaidh.db.models import (
+    Document,
+    DocumentChunk,
+    DocumentEntity,
+    DocumentVersion,
+    Matter,
+    ProcessingJob,
+    User,
+)
 from vaidh.security.authz import record_db_audit, require_matter_access
 from vaidh.security.isolation import ClientIsolationError
 from vaidh.storage.base import (
@@ -95,22 +107,61 @@ def _extract_proc_lease(ver: DocumentVersion) -> dict[str, Any]:
 def _build_proc_lease(
     *,
     owner_kind: str,
-    owner_token: str,
+    owner_token: str | None,
     epoch: int,
     now: datetime,
-    ttl_seconds: int,
+    ttl_seconds: int | None,
     acquired_at: str | None = None,
+    worker_id: str | None = None,
+    job_id: str | None = None,
 ) -> dict[str, Any]:
     ref = _normalize_utc(now)
-    expires = ref + timedelta(seconds=max(1, int(ttl_seconds)))
-    return {
+    expires_iso: str | None = None
+    if ttl_seconds is not None:
+        expires_iso = (ref + timedelta(seconds=max(1, int(ttl_seconds)))).isoformat()
+    payload: dict[str, Any] = {
         "owner_kind": owner_kind,
         "owner_token": owner_token,
         "epoch": int(epoch),
         "acquired_at": acquired_at or ref.isoformat(),
         "renewed_at": ref.isoformat(),
-        "expires_at": expires.isoformat(),
+        "expires_at": expires_iso,
     }
+    if worker_id is not None:
+        payload["worker_id"] = worker_id
+    if job_id is not None:
+        payload["job_id"] = job_id
+    return payload
+
+
+def _lock_job_row(
+    db: Session,
+    job_id: str,
+    *,
+    skip_locked: bool = False,
+) -> ProcessingJob | None:
+    stmt = (
+        select(ProcessingJob)
+        .where(ProcessingJob.id == job_id)
+        .execution_options(populate_existing=True)
+    )
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        stmt = stmt.with_for_update(skip_locked=skip_locked)
+    return db.scalar(stmt)
+
+
+def _apply_bounded_db_timeouts(db: Session, *, lock_timeout_ms: int, statement_timeout_ms: int) -> None:
+    bind = db.get_bind()
+    if bind is None:
+        return
+    lock_ms = max(100, int(lock_timeout_ms))
+    stmt_ms = max(500, int(statement_timeout_ms))
+    if bind.dialect.name == "sqlite":
+        db.execute(text(f"PRAGMA busy_timeout = {lock_ms}"))
+    elif bind.dialect.name == "postgresql":
+        db.execute(text(f"SET LOCAL lock_timeout = '{lock_ms}ms'"))
+        db.execute(text(f"SET LOCAL statement_timeout = '{stmt_ms}ms'"))
 
 
 def _set_proc_lease(ver: DocumentVersion, lease: dict[str, Any]) -> None:
@@ -135,8 +186,14 @@ def renew_processing_lease(
     expected_epoch: int | None = None,
     lease_ttl_seconds: int = 300,
     now: datetime | None = None,
+    job_id: str | None = None,
+    worker_id: str | None = None,
+    db_lock_timeout_ms: int = 2000,
+    db_statement_timeout_ms: int = 5000,
 ) -> bool:
-    """Renew an active processing lease only if caller still owns the matching token & epoch."""
+    """Renew an active processing lease (both DocumentVersion and ProcessingJob atomically in lock order)."""
+    if not owner_token:
+        return False
     ref_now = _normalize_utc(now or _utcnow())
     bind = bind_or_session.get_bind() if isinstance(bind_or_session, Session) else bind_or_session
     if bind is None:
@@ -144,11 +201,16 @@ def renew_processing_lease(
 
     with Session(bind=bind, expire_on_commit=False) as lease_db:
         if bind.dialect.name == "sqlite":
-            lease_db.execute(text("PRAGMA busy_timeout = 2000"))
+            lease_db.execute(text(f"PRAGMA busy_timeout = {max(100, int(db_lock_timeout_ms))}"))
         _begin_write_lock_tx(lease_db)
         if bind.dialect.name == "postgresql":
-            lease_db.execute(text("SET LOCAL lock_timeout = '2000ms'"))
-            lease_db.execute(text("SET LOCAL statement_timeout = '5000ms'"))
+            _apply_bounded_db_timeouts(
+                lease_db,
+                lock_timeout_ms=db_lock_timeout_ms,
+                statement_timeout_ms=db_statement_timeout_ms,
+            )
+
+        # Canonical lock order: DocumentVersion -> ProcessingJob
         ver = _lock_version_row(lease_db, version_id)
         if ver is None or ver.processing_status != "processing":
             lease_db.rollback()
@@ -162,18 +224,47 @@ def renew_processing_lease(
         if expected_epoch is not None and cur_epoch != expected_epoch:
             lease_db.rollback()
             return False
+        if job_id is not None and cur_lease.get("job_id") != job_id:
+            lease_db.rollback()
+            return False
 
+        locked_job: ProcessingJob | None = None
+        if job_id is not None:
+            locked_job = _lock_job_row(lease_db, job_id)
+            if (
+                locked_job is None
+                or locked_job.document_version_id != ver.id
+                or locked_job.status != "running"
+                or locked_job.lease_token != owner_token
+                or int(locked_job.lease_epoch) != cur_epoch
+                or (
+                    locked_job.lease_expires_at is not None
+                    and _normalize_utc(locked_job.lease_expires_at) <= ref_now
+                )
+            ):
+                lease_db.rollback()
+                return False
+
+        next_epoch = cur_epoch + 1
+        next_expires = ref_now + timedelta(seconds=max(1, int(lease_ttl_seconds)))
+        effective_worker = worker_id if worker_id is not None else cur_lease.get("worker_id")
         _set_proc_lease(
             ver,
             _build_proc_lease(
                 owner_kind="processing",
                 owner_token=owner_token,
-                epoch=cur_epoch + 1,
+                epoch=next_epoch,
                 now=ref_now,
                 ttl_seconds=lease_ttl_seconds,
                 acquired_at=cur_lease.get("acquired_at"),
+                worker_id=effective_worker,
+                job_id=job_id if job_id is not None else cur_lease.get("job_id"),
             ),
         )
+        if locked_job is not None:
+            locked_job.lease_epoch = next_epoch
+            locked_job.lease_expires_at = next_expires
+
         lease_db.commit()
         return True
 
@@ -783,7 +874,6 @@ def process_document_version(
     object_key = ver.object_key
     expected_sha256 = ver.sha256
     expected_byte_size = ver.byte_size
-    bind = db.get_bind()
 
     record_db_audit(
         db,
@@ -804,9 +894,80 @@ def process_document_version(
     )
     db.commit()
 
+    return _run_leased_processing_pipeline(
+        db,
+        storage=storage,
+        runtime=runtime,
+        user_id=user_id_val,
+        organization_id=org_id_val,
+        matter_id=matter_id_val,
+        matter_code=matter_code_val,
+        document_id=doc_id_val,
+        version_id=ver_id_val,
+        doc_type=doc_type_val,
+        doc_title=doc_title_val,
+        object_key=object_key,
+        expected_sha256=expected_sha256,
+        expected_byte_size=expected_byte_size,
+        language=lang_clean,
+        force_ocr=bool(force_ocr),
+        proc_token=proc_token,
+        initial_epoch=lease_state["epoch"],
+        tx1_now=tx1_now,
+        job_id=None,
+        worker_id=None,
+        pdf_extractor_factory=pdf_extractor_factory,
+        entity_extractor_factory=entity_extractor_factory,
+        clock=now_fn,
+        raise_raw_exceptions=False,
+    )
+
+
+def _run_leased_processing_pipeline(
+    db: Session,
+    *,
+    storage: ObjectStorageBackend,
+    runtime: RuntimeConfig,
+    user_id: str | None,
+    organization_id: str,
+    matter_id: str,
+    matter_code: str,
+    document_id: str,
+    version_id: str,
+    doc_type: str,
+    doc_title: str,
+    object_key: str,
+    expected_sha256: str | None,
+    expected_byte_size: int | None,
+    language: str,
+    force_ocr: bool,
+    proc_token: str,
+    initial_epoch: int,
+    tx1_now: datetime,
+    job_id: str | None = None,
+    worker_id: str | None = None,
+    pdf_extractor_factory: Callable[[], Any] | None = None,
+    entity_extractor_factory: Callable[[], Any] | None = None,
+    clock: Callable[[], datetime] | None = None,
+    raise_raw_exceptions: bool = False,
+) -> DocumentProcessingStatusResponse:
+    """Execute unlocked extraction/OCR/NER/chunking with heartbeat renewal and fenced Tx2 commit."""
+    now_fn = clock or _utcnow
+    lang_clean = (language or "en").strip().lower()
+    user_id_val = user_id
+    org_id_val = organization_id
+    matter_id_val = matter_id
+    matter_code_val = matter_code
+    doc_id_val = document_id
+    ver_id_val = version_id
+    doc_type_val = doc_type
+    doc_title_val = doc_title
+    lease_state = {"epoch": int(initial_epoch)}
+    bind = db.get_bind()
+
     hb_lock = threading.Lock()
     lease_runtime: dict[str, Any] = {
-        "last_heartbeat_at": tx1_now,
+        "last_heartbeat_at": _normalize_utc(tx1_now),
         "lost_exc": None,
         "hb_exc": None,
         "stopped": False,
@@ -841,6 +1002,10 @@ def process_document_version(
                 expected_epoch=expected_epoch,
                 lease_ttl_seconds=runtime.processing_lease_ttl_seconds,
                 now=cur_ref,
+                job_id=job_id,
+                worker_id=worker_id,
+                db_lock_timeout_ms=runtime.db_lock_timeout_ms,
+                db_statement_timeout_ms=runtime.db_statement_timeout_ms,
             )
         except Exception as exc:
             hb_err = ProcessingHeartbeatError(
@@ -914,7 +1079,7 @@ def process_document_version(
                 force_ocr=force_ocr,
                 heartbeat_fn=_heartbeat_tick,
                 now_fn=now_fn,
-                initial_heartbeat_at=tx1_now,
+                initial_heartbeat_at=_normalize_utc(tx1_now),
                 pdf_extractor_factory=pdf_extractor_factory,
                 entity_extractor_factory=entity_extractor_factory,
             )
@@ -944,6 +1109,10 @@ def process_document_version(
             if lease_runtime["hb_exc"] is not None:
                 raise lease_runtime["hb_exc"]
     except ProcessingLeaseLostError as exc:
+        if raise_raw_exceptions:
+            if lease_runtime["hb_still_alive"]:
+                setattr(exc, "vaidh_hb_still_alive", True)
+            raise
         if lease_runtime["hb_still_alive"]:
             try:
                 db.rollback()
@@ -967,6 +1136,10 @@ def process_document_version(
             detail="Processing lease lost during execution.",
         ) from exc
     except ProcessingBoundedError as exc:
+        if raise_raw_exceptions:
+            if lease_runtime["hb_still_alive"]:
+                setattr(exc, "vaidh_hb_still_alive", True)
+            raise
         err_msg = _sanitize_error_message(exc)
         if lease_runtime["hb_still_alive"]:
             try:
@@ -988,6 +1161,10 @@ def process_document_version(
             )
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=err_msg) from exc
     except Exception as exc:
+        if raise_raw_exceptions:
+            if lease_runtime["hb_still_alive"]:
+                setattr(exc, "vaidh_hb_still_alive", True)
+            raise
         err_msg = _sanitize_error_message(exc)
         if lease_runtime["hb_still_alive"]:
             try:
@@ -1020,8 +1197,15 @@ def process_document_version(
     # ------------------------------------------------------------------
     try:
         _begin_write_lock_tx(db, release_clean_read_tx=True)
+        _apply_bounded_db_timeouts(
+            db,
+            lock_timeout_ms=runtime.db_lock_timeout_ms,
+            statement_timeout_ms=runtime.db_statement_timeout_ms,
+        )
+        # Canonical lock order: Document -> DocumentVersion -> ProcessingJob
         locked_doc = _lock_doc_row(db, document_id)
         locked_ver = _lock_version_row(db, version_id)
+        locked_job = _lock_job_row(db, job_id) if job_id is not None else None
         if (
             locked_doc is None
             or locked_ver is None
@@ -1032,6 +1216,8 @@ def process_document_version(
             or locked_ver.organization_id != org_id_val
         ):
             db.rollback()
+            if raise_raw_exceptions:
+                raise ProcessingLeaseLostError("Document version no longer exists in authorized matter.")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Document version no longer exists in authorized matter.",
@@ -1053,6 +1239,19 @@ def process_document_version(
             or int(final_lease.get("epoch", -1)) != cur_epoch_expected
         ):
             raise ProcessingLeaseLostError("Processing lease superseded before final commit.")
+
+        if job_id is not None:
+            if (
+                locked_job is None
+                or locked_job.document_version_id != locked_ver.id
+                or locked_job.document_id != locked_doc.id
+                or locked_job.matter_id != matter_id_val
+                or locked_job.organization_id != org_id_val
+                or locked_job.status != "running"
+                or locked_job.lease_token != proc_token
+                or int(locked_job.lease_epoch) != cur_epoch_expected
+            ):
+                raise ProcessingLeaseLostError("Processing job lease superseded before final commit.")
 
         db.execute(
             delete(DocumentEntity).where(
@@ -1108,6 +1307,7 @@ def process_document_version(
             )
 
         completed_at = _normalize_utc(now_fn())
+        next_epoch = cur_epoch_expected + 1
         locked_ver.extracted_text = joined_text
         locked_ver.page_count = total_pages
         locked_ver.processing_status = "completed"
@@ -1117,14 +1317,38 @@ def process_document_version(
             locked_ver,
             _build_proc_lease(
                 owner_kind="completed",
-                owner_token=proc_token,
-                epoch=lease_state["epoch"] + 1,
+                owner_token=None if job_id is not None else proc_token,
+                epoch=next_epoch,
                 now=completed_at,
-                ttl_seconds=1,
+                ttl_seconds=None if job_id is not None else 1,
                 acquired_at=final_lease.get("acquired_at"),
+                worker_id=worker_id,
+                job_id=job_id,
             ),
         )
         _set_proc_summary(locked_ver, summary)
+
+        if locked_job is not None:
+            locked_job.status = "completed"
+            locked_job.completed_at = completed_at
+            locked_job.lease_token = None
+            locked_job.lease_expires_at = None
+            locked_job.lease_epoch = next_epoch
+            locked_job.last_error = None
+            locked_job.last_error_code = None
+
+        audit_meta: dict[str, Any] = {
+            "document_id": locked_doc.id,
+            "page_count": total_pages,
+            "chunk_count": len(prepared_chunks),
+            "entity_count": len(prepared_entities),
+            "ocr_page_count": len(summary["ocr_pages"]),
+            "language": lang_clean,
+        }
+        if job_id is not None:
+            audit_meta["job_id"] = job_id
+        if worker_id is not None:
+            audit_meta["worker_id"] = worker_id
 
         record_db_audit(
             db,
@@ -1136,14 +1360,7 @@ def process_document_version(
             target_resource_type="document_version",
             target_resource_id=locked_ver.id,
             reason="Extracted text, OCR/NER outputs, and deterministic chunks persisted.",
-            metadata={
-                "document_id": locked_doc.id,
-                "page_count": total_pages,
-                "chunk_count": len(prepared_chunks),
-                "entity_count": len(prepared_entities),
-                "ocr_page_count": len(summary["ocr_pages"]),
-                "language": lang_clean,
-            },
+            metadata=audit_meta,
         )
         db.commit()
         return _build_status_response(db, doc=locked_doc, ver=locked_ver, idempotent_reuse=False)
@@ -1151,6 +1368,9 @@ def process_document_version(
         db.rollback()
         raise
     except ProcessingLeaseLostError as exc:
+        db.rollback()
+        if raise_raw_exceptions:
+            raise
         _record_isolated_processing_failure(
             db,
             user_id=user_id_val,
@@ -1164,6 +1384,9 @@ def process_document_version(
         )
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except Exception as exc:
+        db.rollback()
+        if raise_raw_exceptions:
+            raise
         err_msg = f"Failed to persist extracted chunks and entities ({type(exc).__name__})."
         _record_isolated_processing_failure(
             db,

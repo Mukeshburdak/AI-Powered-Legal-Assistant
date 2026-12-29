@@ -54,6 +54,19 @@ class RuntimeConfig:
     max_ocr_pages_per_document: int = 25
     max_pdf_pages: int = 200
     max_extracted_text_chars: int = 1_000_000
+    worker_id: str = ""
+    worker_poll_interval_seconds: float = 1.0
+    worker_reaper_interval_seconds: float = 30.0
+    max_concurrent_jobs_per_org: int = 2
+    processing_job_max_attempts: int = 3
+    processing_retry_base_delay_seconds: float = 15.0
+    processing_retry_max_delay_seconds: float = 600.0
+    processing_retry_jitter_ratio: float = 0.2
+    db_lock_timeout_ms: int = 2000
+    db_statement_timeout_ms: int = 5000
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+    db_pool_timeout_seconds: int = 10
     trusted_proxies: tuple[str, ...] = ()
     storage_backend: str = "local"
     storage_root: pathlib.Path = field(
@@ -191,6 +204,37 @@ class RuntimeConfig:
             max_ocr_pages_per_document=max(1, int(os.environ.get("VAIDH_MAX_OCR_PAGES", "25"))),
             max_pdf_pages=max(1, int(os.environ.get("VAIDH_MAX_PDF_PAGES", "200"))),
             max_extracted_text_chars=max(1000, int(os.environ.get("VAIDH_MAX_EXTRACTED_TEXT_CHARS", "1000000"))),
+            worker_id=os.environ.get("VAIDH_WORKER_ID", "").strip()[:128],
+            worker_poll_interval_seconds=max(
+                0.05, float(os.environ.get("VAIDH_WORKER_POLL_INTERVAL_SECONDS", "1.0"))
+            ),
+            worker_reaper_interval_seconds=max(
+                0.1, float(os.environ.get("VAIDH_WORKER_REAPER_INTERVAL_SECONDS", "30.0"))
+            ),
+            max_concurrent_jobs_per_org=max(
+                1, int(os.environ.get("VAIDH_MAX_CONCURRENT_JOBS_PER_ORG", "2"))
+            ),
+            processing_job_max_attempts=max(
+                1, int(os.environ.get("VAIDH_PROCESSING_JOB_MAX_ATTEMPTS", "3"))
+            ),
+            processing_retry_base_delay_seconds=max(
+                0.0, float(os.environ.get("VAIDH_PROCESSING_RETRY_BASE_DELAY_SECONDS", "15.0"))
+            ),
+            processing_retry_max_delay_seconds=max(
+                0.0,
+                max(
+                    float(os.environ.get("VAIDH_PROCESSING_RETRY_BASE_DELAY_SECONDS", "15.0")),
+                    float(os.environ.get("VAIDH_PROCESSING_RETRY_MAX_DELAY_SECONDS", "600.0")),
+                ),
+            ),
+            processing_retry_jitter_ratio=max(
+                0.0, min(0.5, float(os.environ.get("VAIDH_PROCESSING_RETRY_JITTER_RATIO", "0.2")))
+            ),
+            db_lock_timeout_ms=max(100, int(os.environ.get("VAIDH_DB_LOCK_TIMEOUT_MS", "2000"))),
+            db_statement_timeout_ms=max(500, int(os.environ.get("VAIDH_DB_STATEMENT_TIMEOUT_MS", "5000"))),
+            db_pool_size=max(1, int(os.environ.get("VAIDH_DB_POOL_SIZE", "5"))),
+            db_max_overflow=max(0, int(os.environ.get("VAIDH_DB_MAX_OVERFLOW", "5"))),
+            db_pool_timeout_seconds=max(1, int(os.environ.get("VAIDH_DB_POOL_TIMEOUT_SECONDS", "10"))),
             trusted_proxies=tuple(trusted_proxies_list),
             storage_backend=storage_backend,
             storage_root=storage_root,

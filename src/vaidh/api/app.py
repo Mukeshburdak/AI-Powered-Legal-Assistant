@@ -250,7 +250,12 @@ def create_app(
     if auto_migrate:
         run_migrations(rt.database_url, project_root=cfg.paths.project_root)
 
-    engine = create_db_engine(rt.database_url)
+    engine = create_db_engine(
+        rt.database_url,
+        pool_size=rt.db_pool_size,
+        max_overflow=rt.db_max_overflow,
+        pool_timeout=rt.db_pool_timeout_seconds,
+    )
     session_factory = create_session_factory(engine)
 
     if rt.demo_mode and auto_migrate:

@@ -1409,3 +1409,289 @@ def test_sec17_postgres_processing_jobs_schema_constraints() -> None:
             engine.dispose()
 
 
+def test_sec18_postgres_worker_queue_concurrency_fencing_and_recovery(
+    tmp_path: pathlib.Path,
+) -> None:
+    """SEC-18: Verify PG16 FOR UPDATE SKIP LOCKED worker claims, org concurrency cap, heartbeat, reaper, and retry."""
+    from datetime import datetime, timedelta, timezone
+    import io
+    import pymupdf
+    from sqlalchemy.orm import sessionmaker
+
+    from vaidh.api.processing_service import _extract_proc_lease, renew_processing_lease
+    from vaidh.db.models import Document, DocumentVersion, Matter, Organization, OrganizationMembership, ProcessingJob, User
+    from vaidh.storage.base import StorageIntegrityError, generate_object_key
+    from vaidh.worker import (
+        JobParentScopeError,
+        claim_next_processing_job,
+        enqueue_processing_job,
+        execute_claimed_processing_job,
+        reap_expired_processing_jobs,
+    )
+
+    pg_url = _require_postgres_url()
+    run_migrations(pg_url, project_root=REPO_ROOT)
+
+    runtime = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret="test-sec18-pg-secret-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        worker_id="pg-worker-main",
+        max_concurrent_jobs_per_org=2,
+        processing_job_max_attempts=3,
+        processing_retry_base_delay_seconds=0.0,
+        processing_retry_max_delay_seconds=0.0,
+        processing_retry_jitter_ratio=0.0,
+        processing_lease_ttl_seconds=30,
+        processing_lease_heartbeat_seconds=10,
+        storage_backend="local",
+        storage_root=tmp_path / "pg_sec18_storage",
+    )
+    storage = LocalFilesystemStorage(runtime.storage_root)
+    engine = create_db_engine(
+        pg_url,
+        pool_size=runtime.db_pool_size,
+        max_overflow=runtime.db_max_overflow,
+        pool_timeout=runtime.db_pool_timeout_seconds,
+    )
+    SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+    run_id = uuid.uuid4().hex[:10]
+    org1 = f"pg-worg1-{run_id}"
+    org2 = f"pg-worg2-{run_id}"
+    u1 = f"pg-wu1-{run_id}"
+    u2 = f"pg-wu2-{run_id}"
+
+    def _pdf_bytes(text_val: str) -> bytes:
+        pdf_doc = pymupdf.open()
+        page = pdf_doc.new_page()
+        page.insert_text((72, 72), text_val)
+        raw = pdf_doc.tobytes()
+        pdf_doc.close()
+        return raw
+
+    def _seed_version(db, *, org_id: str, user_id: str, matter_code: str, body: str) -> tuple[str, str, str]:
+        m_id = f"pg-wm-{matter_code}-{run_id}"
+        d_id = f"pg-wd-{matter_code}-{run_id}"
+        v_id = f"pg-wv-{matter_code}-{run_id}"
+        key = generate_object_key(
+            organization_id=org_id,
+            matter_id=m_id,
+            document_id=d_id,
+            version_id=v_id,
+        )
+        stored = storage.put_object(key, io.BytesIO(_pdf_bytes(body)))
+        db.add(Matter(id=m_id, organization_id=org_id, matter_code=matter_code, title=matter_code, created_by_user_id=user_id))
+        db.flush()
+        db.add(Document(id=d_id, organization_id=org_id, matter_id=m_id, document_key=f"doc-{d_id[:16]}", document_type="contract", title=matter_code, lifecycle_state="active", created_by_user_id=user_id))
+        db.flush()
+        db.add(
+            DocumentVersion(
+                id=v_id,
+                document_id=d_id,
+                organization_id=org_id,
+                matter_id=m_id,
+                version_number=1,
+                version_label="v1",
+                filename="doc.pdf",
+                sha256=stored.sha256,
+                storage_uri=f"local://{key}",
+                storage_backend="local",
+                object_key=key,
+                mime_type="application/pdf",
+                byte_size=stored.byte_size,
+                upload_status="stored",
+                processing_status="pending",
+                uploaded_by_user_id=user_id,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+        return m_id, d_id, v_id
+
+    try:
+        with SessionLocal() as db:
+            db.add_all(
+                [
+                    Organization(id=org1, name=f"Worker Org1 {run_id}", slug=f"worg1-{run_id}"),
+                    Organization(id=org2, name=f"Worker Org2 {run_id}", slug=f"worg2-{run_id}"),
+                    User(id=u1, email=f"w1-{run_id}@example.test", full_name="Worker User 1", password_hash="argon2id-hash"),
+                    User(id=u2, email=f"w2-{run_id}@example.test", full_name="Worker User 2", password_hash="argon2id-hash"),
+                ]
+            )
+            db.flush()
+            db.add_all(
+                [
+                    OrganizationMembership(organization_id=org1, user_id=u1, role="owner"),
+                    OrganizationMembership(organization_id=org2, user_id=u2, role="owner"),
+                ]
+            )
+            db.flush()
+
+            org1_items = [
+                _seed_version(db, org_id=org1, user_id=u1, matter_code=f"O1M{idx}", body=f"PG Org1 legal clause {idx} executed 2026-04-01.")
+                for idx in range(1, 5)
+            ]
+            org2_item = _seed_version(db, org_id=org2, user_id=u2, matter_code="O2M1", body="PG Org2 legal clause 1 executed 2026-04-01.")
+            db.commit()
+
+            for m_id, d_id, v_id in org1_items:
+                enqueue_processing_job(db, organization_id=org1, matter_id=m_id, document_id=d_id, version_id=v_id, requested_by_user_id=u1, runtime=runtime)
+            enqueue_processing_job(db, organization_id=org2, matter_id=org2_item[0], document_id=org2_item[1], version_id=org2_item[2], requested_by_user_id=u2, runtime=runtime)
+
+        # 1. Race 6 parallel claimers across 2 orgs (org1 has 4 queued, cap=2; org2 has 1 queued)
+        barrier = threading.Barrier(6)
+
+        def _claim_worker(idx: int):
+            barrier.wait(timeout=10.0)
+            with SessionLocal() as wdb:
+                return claim_next_processing_job(wdb, runtime=runtime, worker_id=f"pg-w-{idx}")
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            claimed_all = [c for c in list(pool.map(_claim_worker, range(6))) if c is not None]
+
+        claimed_ids = [c.job_id for c in claimed_all]
+        assert len(claimed_ids) == len(set(claimed_ids)), "SKIP LOCKED must never double-claim a job"
+        org1_claimed = [c for c in claimed_all if c.organization_id == org1]
+        org2_claimed = [c for c in claimed_all if c.organization_id == org2]
+        assert len(org1_claimed) <= 2, f"Org1 exceeded concurrency cap: {len(org1_claimed)}"
+        assert len(org2_claimed) <= 1
+        assert len(claimed_all) >= 2
+
+        # 2. Verify unified lease heartbeat renewal updates BOTH job and version on PostgreSQL
+        sample = claimed_all[0]
+        renewed = renew_processing_lease(
+            engine,
+            version_id=sample.document_version_id,
+            owner_token=sample.lease_token,
+            expected_epoch=sample.lease_epoch,
+            lease_ttl_seconds=30,
+            job_id=sample.job_id,
+            worker_id=sample.worker_id,
+        )
+        assert renewed is True
+        # Late heartbeat past lease_expires_at must NOT resurrect expired PG lease
+        late_renewed = renew_processing_lease(
+            engine,
+            version_id=sample.document_version_id,
+            owner_token=sample.lease_token,
+            expected_epoch=sample.lease_epoch + 1,
+            lease_ttl_seconds=30,
+            now=sample.lease_expires_at + timedelta(seconds=60),
+            job_id=sample.job_id,
+            worker_id=sample.worker_id,
+        )
+        assert late_renewed is False
+        with SessionLocal() as chk_db:
+            j_chk = chk_db.get(ProcessingJob, sample.job_id)
+            v_chk = chk_db.get(DocumentVersion, sample.document_version_id)
+            assert j_chk is not None and v_chk is not None
+            assert int(j_chk.lease_epoch) == sample.lease_epoch + 1
+            assert int(_extract_proc_lease(v_chk)["epoch"]) == sample.lease_epoch + 1
+
+        # Complete currently claimed jobs, then claim & complete remaining queued jobs
+        for c in claimed_all:
+            updated_c = c
+            if c.job_id == sample.job_id:
+                updated_c = type(c)(**{**c.__dict__, "lease_epoch": c.lease_epoch + 1})
+            with SessionLocal() as edb:
+                res = execute_claimed_processing_job(edb, updated_c, storage=storage, runtime=runtime)
+                assert res.outcome == "completed"
+                v_done = edb.get(DocumentVersion, updated_c.document_version_id)
+                j_done = edb.get(ProcessingJob, updated_c.job_id)
+                assert v_done is not None and j_done is not None
+                assert j_done.lease_token is None and j_done.lease_expires_at is None
+                assert _extract_proc_lease(v_done)["expires_at"] is None
+
+        while True:
+            with SessionLocal() as edb:
+                c = claim_next_processing_job(edb, runtime=runtime, worker_id="pg-drain")
+                if c is None:
+                    break
+                res = execute_claimed_processing_job(edb, c, storage=storage, runtime=runtime)
+                assert res.outcome == "completed"
+
+        # 3. Concurrent reaper test + stale worker fencing + permanent dead-letter + parent_job_id retry
+        with SessionLocal() as db:
+            m_rec, d_rec, v_rec = _seed_version(db, org_id=org1, user_id=u1, matter_code="RECOVER", body="PG recovery text executed 2026-04-02.")
+            db.commit()
+            t_claim = datetime.now(timezone.utc)
+            rec_job = enqueue_processing_job(db, organization_id=org1, matter_id=m_rec, document_id=d_rec, version_id=v_rec, requested_by_user_id=u1, runtime=runtime, clock=lambda: t_claim)
+            stale_claim = claim_next_processing_job(db, runtime=runtime, worker_id="pg-stale", clock=lambda: t_claim)
+            assert stale_claim is not None
+
+        t_expired = t_claim + timedelta(seconds=60)
+        reap_barrier = threading.Barrier(2)
+
+        def _reap_once(_idx: int):
+            reap_barrier.wait(timeout=10.0)
+            with SessionLocal() as rdb:
+                return reap_expired_processing_jobs(rdb, runtime=runtime, clock=lambda: t_expired)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reports = list(pool.map(_reap_once, range(2)))
+
+        assert sum(r.requeued_count for r in reports) == 1
+
+        # Stale worker tries executing after reaper reclaimed its lease -> fenced cleanly
+        with SessionLocal() as sdb:
+            stale_res = execute_claimed_processing_job(sdb, stale_claim, storage=storage, runtime=runtime, clock=lambda: t_expired)
+            assert stale_res.outcome == "lease_lost"
+
+        # Next attempt fails permanently with StorageIntegrityError -> dead_letter, then parent_job_id retry succeeds
+        class _PermIntegrityFail:
+            def extract_pages(self, **kwargs):
+                raise StorageIntegrityError("PG integrity mismatch test")
+
+        with SessionLocal() as fdb:
+            c_fail = claim_next_processing_job(fdb, runtime=runtime, worker_id="pg-fail", clock=lambda: t_expired)
+            assert c_fail is not None
+            dlq_res = execute_claimed_processing_job(
+                fdb,
+                c_fail,
+                storage=storage,
+                runtime=runtime,
+                pdf_extractor_factory=_PermIntegrityFail,
+                clock=lambda: t_expired,
+            )
+            assert dlq_res.outcome == "dead_letter"
+
+            # Cross-org/version parent_job_id rejected
+            with pytest.raises(JobParentScopeError):
+                enqueue_processing_job(
+                    fdb,
+                    organization_id=org2,
+                    matter_id=org2_item[0],
+                    document_id=org2_item[1],
+                    version_id=org2_item[2],
+                    parent_job_id=rec_job.id,
+                    runtime=runtime,
+                )
+
+            retry_job = enqueue_processing_job(
+                fdb,
+                organization_id=org1,
+                matter_id=m_rec,
+                document_id=d_rec,
+                version_id=v_rec,
+                parent_job_id=rec_job.id,
+                runtime=runtime,
+                clock=lambda: t_expired + timedelta(seconds=1),
+            )
+            c_ok = claim_next_processing_job(fdb, runtime=runtime, worker_id="pg-final", clock=lambda: t_expired + timedelta(seconds=2))
+            assert c_ok is not None and c_ok.job_id == retry_job.id
+            ok_res = execute_claimed_processing_job(fdb, c_ok, storage=storage, runtime=runtime, clock=lambda: t_expired + timedelta(seconds=2))
+            assert ok_res.outcome == "completed"
+    finally:
+        try:
+            _cleanup_postgres_entities(engine, org_ids=[org1, org2])
+        finally:
+            engine.dispose()
+
+
+

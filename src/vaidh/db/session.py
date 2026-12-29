@@ -13,16 +13,32 @@ from sqlalchemy.orm import Session, sessionmaker
 PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 
-def create_db_engine(database_url: str) -> Engine:
+def create_db_engine(
+    database_url: str,
+    *,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+    pool_timeout: int | None = None,
+    pool_recycle: int = 1800,
+) -> Engine:
     """Create a configured SQLAlchemy engine supporting PostgreSQL and SQLite."""
     is_sqlite = database_url.startswith("sqlite")
     connect_args = {"check_same_thread": False} if is_sqlite else {}
-    engine = create_engine(
-        database_url,
-        connect_args=connect_args,
-        pool_pre_ping=not is_sqlite,
-        future=True,
-    )
+    engine_kwargs: dict[str, object] = {
+        "connect_args": connect_args,
+        "pool_pre_ping": not is_sqlite,
+        "future": True,
+    }
+    if not is_sqlite:
+        if pool_size is not None:
+            engine_kwargs["pool_size"] = max(1, int(pool_size))
+        if max_overflow is not None:
+            engine_kwargs["max_overflow"] = max(0, int(max_overflow))
+        if pool_timeout is not None:
+            engine_kwargs["pool_timeout"] = max(1, int(pool_timeout))
+        engine_kwargs["pool_recycle"] = max(60, int(pool_recycle))
+
+    engine = create_engine(database_url, **engine_kwargs)
     if is_sqlite:
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
