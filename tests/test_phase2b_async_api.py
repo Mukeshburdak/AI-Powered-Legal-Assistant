@@ -26,6 +26,7 @@ from vaidh.config.runtime import RuntimeConfig
 from vaidh.db.models import (
     Document,
     DocumentChunk,
+    DocumentEntity,
     DocumentVersion,
     OrganizationMembership,
     ProcessingJob,
@@ -128,7 +129,7 @@ def test_async_dispatch_returns_202_without_sync_processing_and_persists_job(
 
         res = client.post(
             f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
-            json={"language": "en", "force_ocr": True, "priority": 25},
+            json={"language": "en", "force_ocr": False, "priority": 25},
             headers=hdr,
         )
         assert res.status_code == 202, res.text
@@ -139,7 +140,7 @@ def test_async_dispatch_returns_202_without_sync_processing_and_persists_job(
         assert body["matter_id"] == matter_id
         assert body["organization_id"] == org_id
         assert body["language"] == "en"
-        assert body["force_ocr"] is True
+        assert body["force_ocr"] is False
         assert body["priority"] == 25
         assert body["attempt_count"] == 0
         assert body["next_eligible_retry_at"] is not None
@@ -152,6 +153,8 @@ def test_async_dispatch_returns_202_without_sync_processing_and_persists_job(
             headers=hdr,
         )
         assert dup.status_code == 409
+
+        # Separate document upload happens AFTER worker executes ver_id so priority=10 hi force_ocr stays queued
 
     # Job persists across sessions with zero chunks extracted during API request
     with app.state.session_factory() as db:
@@ -167,10 +170,13 @@ def test_async_dispatch_returns_202_without_sync_processing_and_persists_job(
         assert ev is not None and ev.outcome == "allowed"
         assert "lease_token" not in (ev.metadata_json or {})
 
-    # Standalone worker executes persisted job and status endpoints reflect completion
+    # Standalone worker executes the native PDF job and persists chunks & entities cleanly
     with app.state.session_factory() as wdb:
         wres = run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="w-disp")
         assert wres is not None and wres.outcome == "completed"
+        chunks = wdb.scalars(select(DocumentChunk).where(DocumentChunk.document_version_id == ver_id)).all()
+        entities = wdb.scalars(select(DocumentEntity).where(DocumentEntity.document_version_id == ver_id)).all()
+        assert len(chunks) >= 1 and len(entities) >= 3
 
     with TestClient(app) as client:
         lg = client.post(
@@ -190,8 +196,25 @@ def test_async_dispatch_returns_202_without_sync_processing_and_persists_job(
         )
         assert ver_st.status_code == 200
         assert ver_st.json()["processing_status"] == "completed"
+        assert ver_st.json()["chunk_count"] >= 1
+        assert ver_st.json()["entity_count"] >= 3
         assert ver_st.json()["latest_job_id"] == body["job_id"]
         assert ver_st.json()["latest_job_status"] == "completed"
+
+        # Verify force_ocr=True, language="hi", priority=10 persistence on queued dispatch
+        up_ocr = client.post(
+            f"/api/v1/matters/{matter_id}/documents/upload",
+            files={"file": ("ocr_flag.pdf", _build_pdf(["Separate contract document with INR 50,000 dated 02 June 2026."]), "application/pdf")},
+            headers=hdr2,
+        )
+        assert up_ocr.status_code == 201
+        res_ocr = client.post(
+            f"/api/v1/matters/{matter_id}/documents/{up_ocr.json()['document_id']}/versions/{up_ocr.json()['version_id']}/process",
+            json={"language": "hi", "force_ocr": True, "priority": 10},
+            headers=hdr2,
+        )
+        assert res_ocr.status_code == 202
+        assert res_ocr.json()["language"] == "hi" and res_ocr.json()["force_ocr"] is True and res_ocr.json()["priority"] == 10
 
         # Already-completed version returns 409 on ordinary /process dispatch
         assert (
@@ -212,12 +235,12 @@ def test_concurrent_duplicate_dispatch_archived_invalid_states(tmp_path: pathlib
         matter_id = _create_matter(client, hdr, org_id, "CONC-D")
         up1 = client.post(
             f"/api/v1/matters/{matter_id}/documents/upload",
-            files={"file": ("c1.pdf", _build_pdf(["Concurrent dispatch text 1"]), "application/pdf")},
+            files={"file": ("c1.pdf", _build_pdf(["Concurrent dispatch legal agreement clause for INR 10,000 dated 01 June 2026."]), "application/pdf")},
             headers=hdr,
         )
         up2 = client.post(
             f"/api/v1/matters/{matter_id}/documents/upload",
-            files={"file": ("c2.pdf", _build_pdf(["Archived dispatch text 2"]), "application/pdf")},
+            files={"file": ("c2.pdf", _build_pdf(["Archived legal agreement clause for INR 20,000 dated 02 June 2026."]), "application/pdf")},
             headers=hdr,
         )
         d1, v1 = up1.json()["document_id"], up1.json()["version_id"]
@@ -288,30 +311,44 @@ def test_job_status_listing_filters_pagination_and_tenant_isolation(tmp_path: pa
 
         up_a1 = client.post(
             f"/api/v1/matters/{m_a}/documents/upload",
-            files={"file": ("a1.pdf", _build_pdf(["Matter A Doc 1"]), "application/pdf")},
+            files={"file": ("a1.pdf", _build_pdf(["Matter A document 1 settlement contract for INR 50,000 dated 01 June 2026."]), "application/pdf")},
             headers=hdr_a,
         )
         up_a2 = client.post(
             f"/api/v1/matters/{m_a}/documents/upload",
-            files={"file": ("a2.pdf", _build_pdf(["Matter A Doc 2"]), "application/pdf")},
+            files={"file": ("a2.pdf", _build_pdf(["Matter A document 2 supplemental addendum dated 02 June 2026."]), "application/pdf")},
             headers=hdr_a,
         )
         up_b1 = client.post(
             f"/api/v1/matters/{m_b}/documents/upload",
-            files={"file": ("b1.pdf", _build_pdf(["Matter B Doc 1"]), "application/pdf")},
+            files={"file": ("b1.pdf", _build_pdf(["Matter B document 1 confidential notice dated 03 June 2026."]), "application/pdf")},
             headers=hdr_b,
         )
         da1, va1 = up_a1.json()["document_id"], up_a1.json()["version_id"]
         da2, va2 = up_a2.json()["document_id"], up_a2.json()["version_id"]
         db1, vb1 = up_b1.json()["document_id"], up_b1.json()["version_id"]
 
-        ja1 = client.post(f"/api/v1/matters/{m_a}/documents/{da1}/versions/{va1}/process", headers=hdr_a).json()["job_id"]
-        ja2 = client.post(f"/api/v1/matters/{m_a}/documents/{da2}/versions/{va2}/process", headers=hdr_a).json()["job_id"]
-        jb1 = client.post(f"/api/v1/matters/{m_b}/documents/{db1}/versions/{vb1}/process", headers=hdr_b).json()["job_id"]
+        ja1 = client.post(
+            f"/api/v1/matters/{m_a}/documents/{da1}/versions/{va1}/process",
+            json={"priority": 10},
+            headers=hdr_a,
+        ).json()["job_id"]
+        ja2 = client.post(
+            f"/api/v1/matters/{m_a}/documents/{da2}/versions/{va2}/process",
+            json={"priority": 50},
+            headers=hdr_a,
+        ).json()["job_id"]
+        jb1 = client.post(
+            f"/api/v1/matters/{m_b}/documents/{db1}/versions/{vb1}/process",
+            json={"priority": 50},
+            headers=hdr_b,
+        ).json()["job_id"]
 
-        # Complete first job in Matter A so Matter A has both completed and queued jobs
+        # Complete highest-priority job ja1 in Matter A so Matter A has both completed and queued jobs
         with app.state.session_factory() as wdb:
-            run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="w-list")
+            wres_list = run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="w-list")
+            assert wres_list is not None and wres_list.outcome == "completed"
+            assert wres_list.job_id == ja1
 
         # Viewer in Matter A can list and inspect jobs, cannot trigger /retry
         assert client.get(f"/api/v1/matters/{m_a}/processing-jobs/{ja1}", headers=hdr_v).status_code == 200
@@ -427,7 +464,7 @@ def test_manual_retry_dead_letter_job_csrf_rbac_and_history_preservation(tmp_pat
         # Archived document dead_letter job cannot be retried
         up_arch = client.post(
             f"/api/v1/matters/{m_a}/documents/upload",
-            files={"file": ("arch_dlq.pdf", _build_pdf(["Archived DLQ doc"]), "application/pdf")},
+            files={"file": ("arch_dlq.pdf", _build_pdf(["Archived dead-letter settlement agreement dated 04 July 2026 for INR 95,000."]), "application/pdf")},
             headers=hdr_a,
         )
         d_arch, v_arch = up_arch.json()["document_id"], up_arch.json()["version_id"]
@@ -456,7 +493,7 @@ def test_manual_retry_dead_letter_job_csrf_rbac_and_history_preservation(tmp_pat
 
 
 def test_streamlit_async_poll_helpers_bounded_and_api_import_isolated(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.main as ui_mod
+    import vaidh.api.async_client as async_client
 
     calls: list[str] = []
 
@@ -466,9 +503,9 @@ def test_streamlit_async_poll_helpers_bounded_and_api_import_isolated(monkeypatc
             return 200, {"job_id": job_id, "status": "running"}
         return 200, {"job_id": job_id, "status": "completed"}
 
-    monkeypatch.setattr(ui_mod, "_fetch_async_processing_job", _fake_fetch)
-    monkeypatch.setattr(ui_mod.time, "sleep", lambda _s: None)
-    code, body, polls_done = ui_mod._poll_job_status_bounded(
+    monkeypatch.setattr(async_client, "fetch_async_processing_job", _fake_fetch)
+    monkeypatch.setattr(async_client.time, "sleep", lambda _s: None)
+    code, body, polls_done = async_client.poll_job_status_bounded(
         "http://127.0.0.1:8000",
         "tok",
         matter_id="m1",
@@ -478,11 +515,12 @@ def test_streamlit_async_poll_helpers_bounded_and_api_import_isolated(monkeypatc
     )
     assert code == 200 and body["status"] == "completed" and polls_done == 3
 
-    # Verify vaidh.api.app import still stays isolated from heavy ML packages
+    # Verify vaidh.api.app and vaidh.api.async_client stay isolated from Streamlit and heavy ML packages
     code_check = (
         "import sys; "
         "import vaidh.api.app; "
-        "heavy = ['easyocr', 'spacy', 'torch', 'PIL', 'numpy', 'rank_bm25', 'sentence_transformers', 'faiss']; "
+        "import vaidh.api.async_client; "
+        "heavy = ['streamlit', 'easyocr', 'spacy', 'torch', 'PIL', 'numpy', 'rank_bm25', 'sentence_transformers', 'faiss']; "
         "loaded = [m for m in heavy if m in sys.modules]; "
         "assert not loaded, f'Unexpected heavy imports: {loaded}'"
     )
@@ -515,7 +553,7 @@ def test_concurrent_manual_retry_single_child_guarantee_and_already_retried_pare
         m_id = _create_matter(client, hdr, org_id, "RACE-R")
         up = client.post(
             f"/api/v1/matters/{m_id}/documents/upload",
-            files={"file": ("race.pdf", _build_pdf(["Retry race legal text"]), "application/pdf")},
+            files={"file": ("race.pdf", _build_pdf(["Concurrent manual retry legal addendum dated 05 July 2026 for INR 115,000."]), "application/pdf")},
             headers=hdr,
         )
         d_id, v_id = up.json()["document_id"], up.json()["version_id"]
@@ -553,11 +591,13 @@ def test_concurrent_manual_retry_single_child_guarantee_and_already_retried_pare
 
 
 def test_utc_timestamp_normalization_date_filters_and_ui_url_scheme_validation(tmp_path: pathlib.Path) -> None:
-    import app.main as ui_mod
+    import vaidh.api.async_client as async_client
 
-    # Non-http(s) backend URL is rejected cleanly by Streamlit helper
-    bad_code, bad_body = ui_mod._call_backend_json("GET", "file:///etc/passwd", bearer_token="tok")
+    # Non-http(s) backend URL and missing token are rejected cleanly without streamlit
+    bad_code, bad_body = async_client.call_backend_json("GET", "file:///etc/passwd", bearer_token="tok")
     assert bad_code == 400 and "http or https" in bad_body["detail"]
+    tok_code, tok_body = async_client.call_backend_json("GET", "http://127.0.0.1:8000/test", bearer_token="  ")
+    assert tok_code == 401 and "Bearer token" in tok_body["detail"]
 
     rt = _make_runtime(tmp_path)
     app = create_app(runtime_config=rt, auto_migrate=True)
@@ -567,7 +607,7 @@ def test_utc_timestamp_normalization_date_filters_and_ui_url_scheme_validation(t
         m_id = _create_matter(client, hdr, org_id, "TZ-1")
         up = client.post(
             f"/api/v1/matters/{m_id}/documents/upload",
-            files={"file": ("tz.pdf", _build_pdf(["UTC timestamp PDF"]), "application/pdf")},
+            files={"file": ("tz.pdf", _build_pdf(["UTC timestamp verification legal contract dated 06 July 2026 for INR 80,000."]), "application/pdf")},
             headers=hdr,
         )
         d_id, v_id = up.json()["document_id"], up.json()["version_id"]
