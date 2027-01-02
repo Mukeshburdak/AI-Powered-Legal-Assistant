@@ -385,6 +385,17 @@ def _build_status_response(
     summary = meta.get("processing_summary") if isinstance(meta.get("processing_summary"), dict) else {}
     methods = summary.get("extraction_methods")
     ocr_pages = summary.get("ocr_pages")
+    latest_job = db.scalar(
+        select(ProcessingJob)
+        .where(
+            ProcessingJob.document_version_id == ver.id,
+            ProcessingJob.document_id == doc.id,
+            ProcessingJob.matter_id == doc.matter_id,
+            ProcessingJob.organization_id == doc.organization_id,
+        )
+        .order_by(ProcessingJob.queued_at.desc(), ProcessingJob.id.desc())
+        .limit(1)
+    )
     return DocumentProcessingStatusResponse(
         document_id=doc.id,
         version_id=ver.id,
@@ -405,6 +416,8 @@ def _build_status_response(
         extraction_methods=list(methods) if isinstance(methods, list) else [],
         ocr_pages=[int(p) for p in ocr_pages] if isinstance(ocr_pages, list) else [],
         idempotent_reuse=idempotent_reuse,
+        latest_job_id=latest_job.id if latest_job is not None else None,
+        latest_job_status=latest_job.status if latest_job is not None else None,
     )
 
 

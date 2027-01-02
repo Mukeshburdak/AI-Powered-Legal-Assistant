@@ -75,6 +75,10 @@ class JobConflictError(QueueError):
     """Raised when job creation/retry conflicts with current resource or active-job state."""
 
 
+class JobResourceNotFoundError(JobConflictError):
+    """Raised when the target document version or parent job does not exist in tenant scope."""
+
+
 class JobParentScopeError(QueueError):
     """Raised when parent_job_id violates same-version/document/matter/org scoping."""
 
@@ -234,6 +238,8 @@ def enqueue_processing_job(
     max_attempts: int | None = None,
     parent_job_id: str | None = None,
     available_at: datetime | None = None,
+    retry_only: bool = False,
+    audit_event_type: str = "processing_job_queued",
     runtime: RuntimeConfig | None = None,
     clock: Callable[[], datetime] | None = None,
 ) -> ProcessingJob:
@@ -279,7 +285,7 @@ def enqueue_processing_job(
         or ver.organization_id != organization_id
     ):
         db.rollback()
-        raise JobConflictError("Document version not found in authorized organization and matter.")
+        raise JobResourceNotFoundError("Document version not found in authorized organization and matter.")
 
     if doc.lifecycle_state != "active":
         db.rollback()
@@ -292,6 +298,15 @@ def enqueue_processing_job(
     if ver.processing_status == "completed":
         db.rollback()
         raise JobAlreadyCompletedError("Document version processing is already completed.")
+
+    cur_ver_lease = _extract_proc_lease(ver)
+    lease_is_expired = False
+    if ver.processing_status == "processing":
+        lease_exp = _parse_iso_utc(cur_ver_lease.get("expires_at"))
+        if lease_exp is not None and lease_exp > now:
+            db.rollback()
+            raise JobConflictError("Document version currently has an active processing lease.")
+        lease_is_expired = True
 
     existing_active = db.scalar(
         select(ProcessingJob)
@@ -306,9 +321,29 @@ def enqueue_processing_job(
         db.rollback()
         raise JobConflictError("An active queued or running job already exists for this version.")
 
+    effective_parent_id = parent_job_id
+    if retry_only and effective_parent_id is None:
+        latest_dlq = db.scalar(
+            select(ProcessingJob)
+            .where(
+                ProcessingJob.document_version_id == ver.id,
+                ProcessingJob.document_id == doc.id,
+                ProcessingJob.matter_id == matter_id,
+                ProcessingJob.organization_id == organization_id,
+                ProcessingJob.status == "dead_letter",
+            )
+            .order_by(ProcessingJob.queued_at.desc(), ProcessingJob.id.desc())
+            .limit(1)
+        )
+        if latest_dlq is not None:
+            effective_parent_id = latest_dlq.id
+        elif ver.processing_status != "failed" and not lease_is_expired:
+            db.rollback()
+            raise JobConflictError("Retry is only allowed for failed, dead-lettered, or expired processing attempts.")
+
     parent_epoch = 0
-    if parent_job_id is not None:
-        parent_job = _lock_job_row(db, parent_job_id)
+    if effective_parent_id is not None:
+        parent_job = _lock_job_row(db, effective_parent_id)
         if (
             parent_job is None
             or parent_job.organization_id != organization_id
@@ -323,9 +358,19 @@ def enqueue_processing_job(
         if parent_job.status != "dead_letter":
             db.rollback()
             raise JobConflictError("Manual retry requires parent_job_id with status='dead_letter'.")
+        already_retried_child = db.scalar(
+            select(ProcessingJob.id)
+            .where(
+                ProcessingJob.parent_job_id == parent_job.id,
+                ProcessingJob.document_version_id == ver.id,
+            )
+            .limit(1)
+        )
+        if already_retried_child is not None:
+            db.rollback()
+            raise JobConflictError("This dead-lettered processing job has already been retried.")
         parent_epoch = int(parent_job.lease_epoch or 0)
 
-    cur_ver_lease = _extract_proc_lease(ver)
     queued_epoch = max(int(cur_ver_lease.get("epoch", 0)), parent_epoch) + 1
 
     job = ProcessingJob(
@@ -335,7 +380,7 @@ def enqueue_processing_job(
         document_id=doc.id,
         document_version_id=ver.id,
         requested_by_user_id=requested_by_user_id,
-        parent_job_id=parent_job_id,
+        parent_job_id=effective_parent_id,
         job_type="process_version",
         language=lang_clean,
         force_ocr=bool(force_ocr),
@@ -370,24 +415,30 @@ def enqueue_processing_job(
         ),
     )
 
+    event_name = (audit_event_type or "processing_job_queued").strip()[:80] or "processing_job_queued"
     record_db_audit(
         db,
-        event_type="processing_job_queued",
+        event_type=event_name,
         outcome="allowed",
         user_id=requested_by_user_id,
         organization_id=organization_id,
         active_matter_id=matter_id,
         target_resource_type="processing_job",
         target_resource_id=job.id,
-        reason="Queued durable background processing job.",
+        reason=(
+            "Queued manual retry processing job linked to dead-lettered parent."
+            if effective_parent_id is not None
+            else "Queued durable background processing job."
+        ),
         metadata={
             "document_id": doc.id,
             "version_id": ver.id,
-            "parent_job_id": parent_job_id,
+            "parent_job_id": effective_parent_id,
             "language": lang_clean,
             "force_ocr": bool(force_ocr),
             "priority": prio,
             "max_attempts": eff_max_attempts,
+            "retry": bool(retry_only or effective_parent_id is not None),
         },
     )
     db.commit()

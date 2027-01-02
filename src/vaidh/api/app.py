@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+from datetime import datetime
 import logging
 import pathlib
 import re
 import threading
-import uuid
-from contextlib import asynccontextmanager
 from typing import Any
+import uuid
 
-from fastapi import Cookie, Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Cookie, Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -38,9 +39,14 @@ from vaidh.api.document_service import (
     upload_document_version,
     upload_matter_document,
 )
+from vaidh.api.job_service import (
+    dispatch_document_version_processing_job,
+    get_matter_processing_job,
+    list_matter_processing_jobs,
+    retry_matter_processing_job,
+)
 from vaidh.api.processing_service import (
     get_document_version_processing_status,
-    process_document_version,
 )
 from vaidh.api.rate_limit import SlidingWindowRateLimiter
 from vaidh.api.schemas import (
@@ -59,6 +65,8 @@ from vaidh.api.schemas import (
     MeResponse,
     OrganizationSummary,
     ProcessDocumentVersionRequest,
+    ProcessingJobListResponse,
+    ProcessingJobResponse,
     PublicSearchRequest,
     RegisterDocumentVersionRequest,
     RegisterRequest,
@@ -1204,9 +1212,10 @@ def create_app(
 
     @app.post(
         "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/process",
-        response_model=DocumentProcessingStatusResponse,
+        response_model=ProcessingJobResponse,
+        status_code=status.HTTP_202_ACCEPTED,
     )
-    async def process_document_version_endpoint(
+    def process_document_version_endpoint(
         matter_id: str,
         document_id: str,
         version_id: str,
@@ -1215,8 +1224,7 @@ def create_app(
         auth: tuple[User, UserSession] = Depends(get_current_user_session),
         db: Session = Depends(get_db),
         runtime: RuntimeConfig = Depends(get_runtime_config),
-        storage: ObjectStorageBackend = Depends(get_storage_backend),
-    ) -> DocumentProcessingStatusResponse:
+    ) -> ProcessingJobResponse:
         user, _ = auth
         _enforce_rate_limit(
             app,
@@ -1227,10 +1235,8 @@ def create_app(
             detail="Too many document processing requests. Please try again later.",
         )
         req_opts = payload or ProcessDocumentVersionRequest()
-        return await run_in_threadpool(
-            process_document_version,
+        return dispatch_document_version_processing_job(
             db,
-            storage=storage,
             runtime=runtime,
             user=user,
             matter_id=matter_id,
@@ -1238,14 +1244,16 @@ def create_app(
             version_id=version_id,
             language=req_opts.language,
             force_ocr=req_opts.force_ocr,
+            priority=req_opts.priority,
             retry_only=False,
         )
 
     @app.post(
         "/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/process/retry",
-        response_model=DocumentProcessingStatusResponse,
+        response_model=ProcessingJobResponse,
+        status_code=status.HTTP_202_ACCEPTED,
     )
-    async def retry_document_version_processing_endpoint(
+    def retry_document_version_processing_endpoint(
         matter_id: str,
         document_id: str,
         version_id: str,
@@ -1254,8 +1262,7 @@ def create_app(
         auth: tuple[User, UserSession] = Depends(get_current_user_session),
         db: Session = Depends(get_db),
         runtime: RuntimeConfig = Depends(get_runtime_config),
-        storage: ObjectStorageBackend = Depends(get_storage_backend),
-    ) -> DocumentProcessingStatusResponse:
+    ) -> ProcessingJobResponse:
         user, _ = auth
         _enforce_rate_limit(
             app,
@@ -1266,10 +1273,8 @@ def create_app(
             detail="Too many document processing requests. Please try again later.",
         )
         req_opts = payload or ProcessDocumentVersionRequest()
-        return await run_in_threadpool(
-            process_document_version,
+        return dispatch_document_version_processing_job(
             db,
-            storage=storage,
             runtime=runtime,
             user=user,
             matter_id=matter_id,
@@ -1277,7 +1282,94 @@ def create_app(
             version_id=version_id,
             language=req_opts.language,
             force_ocr=req_opts.force_ocr,
+            priority=req_opts.priority,
             retry_only=True,
+        )
+
+    @app.get(
+        "/api/v1/matters/{matter_id}/processing-jobs",
+        response_model=ProcessingJobListResponse,
+    )
+    def list_processing_jobs_endpoint(
+        matter_id: str,
+        status_filter: str | None = Query(default=None, alias="status"),
+        document_id: str | None = Query(default=None),
+        version_id: str | None = Query(default=None),
+        queued_from: datetime | None = Query(default=None),
+        queued_to: datetime | None = Query(default=None),
+        limit: int = Query(default=25, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=10000),
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> ProcessingJobListResponse:
+        user, _ = auth
+        return list_matter_processing_jobs(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            status_filter=status_filter,
+            document_id=document_id,
+            version_id=version_id,
+            queued_from=queued_from,
+            queued_to=queued_to,
+            limit=limit,
+            offset=offset,
+        )
+
+    @app.get(
+        "/api/v1/matters/{matter_id}/processing-jobs/{job_id}",
+        response_model=ProcessingJobResponse,
+    )
+    def get_processing_job_endpoint(
+        matter_id: str,
+        job_id: str,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> ProcessingJobResponse:
+        user, _ = auth
+        return get_matter_processing_job(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            job_id=job_id,
+        )
+
+    @app.post(
+        "/api/v1/matters/{matter_id}/processing-jobs/{job_id}/retry",
+        response_model=ProcessingJobResponse,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def retry_processing_job_endpoint(
+        matter_id: str,
+        job_id: str,
+        request: Request,
+        payload: ProcessDocumentVersionRequest | None = None,
+        auth: tuple[User, UserSession] = Depends(get_current_user_session),
+        db: Session = Depends(get_db),
+        runtime: RuntimeConfig = Depends(get_runtime_config),
+    ) -> ProcessingJobResponse:
+        user, _ = auth
+        _enforce_rate_limit(
+            app,
+            scope="doc_process_retry",
+            ip=get_client_ip(request, runtime),
+            identifier=f"{user.id}:{matter_id}",
+            limiter=app.state.processing_rate_limiter,
+            detail="Too many document processing requests. Please try again later.",
+        )
+        return retry_matter_processing_job(
+            db,
+            runtime=runtime,
+            user=user,
+            matter_id=matter_id,
+            job_id=job_id,
+            language=payload.language if payload is not None else None,
+            force_ocr=payload.force_ocr if payload is not None else None,
+            priority=payload.priority if payload is not None else None,
         )
 
     @app.get("/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/download")

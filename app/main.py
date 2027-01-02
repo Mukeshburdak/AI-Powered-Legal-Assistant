@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import sys
 import tempfile
+import time
 from typing import Any
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import streamlit as st
 
@@ -57,6 +62,253 @@ def _reset_matter_session_state() -> None:
     for key in list(st.session_state.keys()):
         if key.startswith("matter_state_"):
             del st.session_state[key]
+
+
+_TERMINAL_JOB_STATES = frozenset({"completed", "dead_letter", "canceled"})
+
+
+def _call_backend_json(
+    method: str,
+    url: str,
+    *,
+    bearer_token: str,
+    payload: dict[str, Any] | None = None,
+    timeout: float = 10.0,
+) -> tuple[int, dict[str, Any]]:
+    parsed_url = urllib.parse.urlparse(url)
+    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
+        return 400, {"detail": "Backend API URL must use http or https."}
+    body_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {bearer_token.strip()}",
+    }
+    if body_bytes is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url=url, data=body_bytes, headers=headers, method=method.upper())
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8")
+            return int(resp.status), (json.loads(raw) if raw.strip() else {})
+    except urllib.error.HTTPError as err:
+        raw = err.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = {"detail": raw[:300] or f"HTTP {err.code}"}
+        return int(err.code), parsed
+
+
+def _submit_async_processing_job(
+    api_base_url: str,
+    bearer_token: str,
+    *,
+    matter_id: str,
+    document_id: str,
+    version_id: str,
+    language: str = "en",
+    force_ocr: bool = False,
+) -> tuple[int, dict[str, Any]]:
+    base = api_base_url.rstrip("/")
+    url = f"{base}/api/v1/matters/{matter_id}/documents/{document_id}/versions/{version_id}/process"
+    return _call_backend_json(
+        "POST",
+        url,
+        bearer_token=bearer_token,
+        payload={"language": language, "force_ocr": bool(force_ocr)},
+    )
+
+
+def _fetch_async_processing_job(
+    api_base_url: str,
+    bearer_token: str,
+    *,
+    matter_id: str,
+    job_id: str,
+) -> tuple[int, dict[str, Any]]:
+    base = api_base_url.rstrip("/")
+    url = f"{base}/api/v1/matters/{matter_id}/processing-jobs/{job_id}"
+    return _call_backend_json("GET", url, bearer_token=bearer_token)
+
+
+def _retry_async_processing_job(
+    api_base_url: str,
+    bearer_token: str,
+    *,
+    matter_id: str,
+    job_id: str,
+) -> tuple[int, dict[str, Any]]:
+    base = api_base_url.rstrip("/")
+    url = f"{base}/api/v1/matters/{matter_id}/processing-jobs/{job_id}/retry"
+    return _call_backend_json("POST", url, bearer_token=bearer_token, payload={})
+
+
+def _poll_job_status_bounded(
+    api_base_url: str,
+    bearer_token: str,
+    *,
+    matter_id: str,
+    job_id: str,
+    max_polls: int = 5,
+    interval_seconds: float = 2.0,
+) -> tuple[int, dict[str, Any], int]:
+    """Poll job status up to a strict finite bound, stopping early on terminal or error states."""
+    bounded_polls = max(1, min(10, int(max_polls)))
+    delay = max(0.2, min(10.0, float(interval_seconds)))
+    last_code = 0
+    last_body: dict[str, Any] = {}
+    polls_done = 0
+    for idx in range(bounded_polls):
+        polls_done += 1
+        last_code, last_body = _fetch_async_processing_job(
+            api_base_url,
+            bearer_token,
+            matter_id=matter_id,
+            job_id=job_id,
+        )
+        if last_code != 200 or last_body.get("status") in _TERMINAL_JOB_STATES:
+            break
+        if idx + 1 < bounded_polls:
+            time.sleep(delay)
+    return last_code, last_body, polls_done
+
+
+def _render_job_status_summary(job: dict[str, Any]) -> None:
+    job_status = str(job.get("status", "unknown"))
+    label_map = {
+        "queued": "Queued — waiting for background worker",
+        "running": "Running — background worker holds processing lease",
+        "completed": "Completed — chunks and entities persisted",
+        "dead_letter": "Dead-Lettered — exhausted retries or permanent error",
+        "canceled": "Failed / Canceled — target document unavailable or inactive",
+    }
+    readable = label_map.get(job_status, f"Status: {job_status}")
+    st.markdown(f"**Job ID:** `{job.get('job_id', '-')}` | **State:** `{job_status}` ({readable})")
+    st.write(
+        f"Attempts: `{job.get('attempt_count', 0)} / {job.get('max_attempts', 0)}` | "
+        f"Queued: `{job.get('queued_at', '-')}` | Started: `{job.get('started_at', '-')}`"
+    )
+    if job_status == "queued" and job.get("next_eligible_retry_at"):
+        st.info(f"Next eligible run / retry time: `{job['next_eligible_retry_at']}`")
+    if job_status == "completed":
+        st.success(f"Completed at `{job.get('completed_at', '-')}`.")
+    elif job_status in {"dead_letter", "canceled"}:
+        st.error(
+            f"Error `{job.get('last_error_code', 'unknown')}`: {job.get('last_error') or 'Processing failed.'}"
+        )
+
+
+def _render_async_processing_panel() -> None:
+    with st.expander("Asynchronous Backend Processing Queue (FastAPI + Worker)"):
+        st.caption(
+            "Submits processing requests to FastAPI (`202 Accepted`) and polls PostgreSQL job state without running OCR inside Streamlit."
+        )
+        default_api = os.environ.get("VAIDH_API_URL", "http://127.0.0.1:8000")
+        c1, c2 = st.columns(2)
+        api_base_url = c1.text_input("FastAPI Base URL", value=default_api, key="async_api_url")
+        bearer_token = c2.text_input("Bearer Access Token", value="", type="password", key="async_api_token")
+
+        c3, c4, c5 = st.columns(3)
+        matter_id = c3.text_input("Matter ID", value="", key="async_matter_id")
+        doc_id = c4.text_input("Document ID", value="", key="async_doc_id")
+        ver_id = c5.text_input("Version ID", value="", key="async_ver_id")
+
+        c6, c7 = st.columns(2)
+        lang_opt = c6.selectbox("Language", options=["en", "hi"], index=0, key="async_lang")
+        force_ocr = c7.checkbox("Force OCR", value=False, key="async_force_ocr")
+
+        b1, b2, b3, b4 = st.columns(4)
+        submit_clicked = b1.button("Queue Processing Job", key="btn_async_submit")
+        refresh_clicked = b2.button("Refresh Status", key="btn_async_refresh")
+        poll_clicked = b3.button("Bounded Poll (max 5x2s)", key="btn_async_poll")
+        retry_clicked = b4.button("Retry Dead-Letter Job", key="btn_async_retry")
+
+        active_job: dict[str, Any] | None = st.session_state.get("async_proc_job")
+        if submit_clicked:
+            if not bearer_token.strip() or not matter_id.strip() or not doc_id.strip() or not ver_id.strip():
+                st.warning("Provide Bearer token, Matter ID, Document ID, and Version ID.")
+            else:
+                try:
+                    code, body = _submit_async_processing_job(
+                        api_base_url,
+                        bearer_token,
+                        matter_id=matter_id.strip(),
+                        document_id=doc_id.strip(),
+                        version_id=ver_id.strip(),
+                        language=lang_opt,
+                        force_ocr=force_ocr,
+                    )
+                    if code == 202:
+                        st.session_state["async_proc_job"] = body
+                        active_job = body
+                    else:
+                        st.error(f"Dispatch failed ({code}): {body.get('detail', body)}")
+                except Exception as exc:
+                    st.error(f"Backend request error: {type(exc).__name__}")
+
+        if refresh_clicked and active_job and active_job.get("job_id"):
+            if not bearer_token.strip():
+                st.warning("Provide Bearer token to refresh job status.")
+            else:
+                try:
+                    code, body = _fetch_async_processing_job(
+                        api_base_url,
+                        bearer_token,
+                        matter_id=(matter_id.strip() or str(active_job.get("matter_id", ""))),
+                        job_id=str(active_job["job_id"]),
+                    )
+                    if code == 200:
+                        st.session_state["async_proc_job"] = body
+                        active_job = body
+                    else:
+                        st.error(f"Status refresh failed ({code}): {body.get('detail', body)}")
+                except Exception as exc:
+                    st.error(f"Status check error: {type(exc).__name__}")
+
+        if poll_clicked and active_job and active_job.get("job_id"):
+            if not bearer_token.strip():
+                st.warning("Provide Bearer token to poll job status.")
+            else:
+                try:
+                    with st.spinner("Polling job status (bounded to 5 checks at 2s)..."):
+                        code, body, polls_done = _poll_job_status_bounded(
+                            api_base_url,
+                            bearer_token,
+                            matter_id=(matter_id.strip() or str(active_job.get("matter_id", ""))),
+                            job_id=str(active_job["job_id"]),
+                            max_polls=5,
+                            interval_seconds=2.0,
+                        )
+                    if code == 200:
+                        st.session_state["async_proc_job"] = body
+                        active_job = body
+                        st.caption(f"Completed bounded poll after {polls_done} check(s).")
+                    else:
+                        st.error(f"Polling stopped ({code}): {body.get('detail', body)}")
+                except Exception as exc:
+                    st.error(f"Polling error: {type(exc).__name__}")
+
+        if retry_clicked and active_job and active_job.get("job_id"):
+            if not bearer_token.strip():
+                st.warning("Provide Bearer token to retry a dead-letter job.")
+            else:
+                try:
+                    code, body = _retry_async_processing_job(
+                        api_base_url,
+                        bearer_token,
+                        matter_id=(matter_id.strip() or str(active_job.get("matter_id", ""))),
+                        job_id=str(active_job["job_id"]),
+                    )
+                    if code == 202:
+                        st.session_state["async_proc_job"] = body
+                        active_job = body
+                    else:
+                        st.error(f"Manual retry failed ({code}): {body.get('detail', body)}")
+                except Exception as exc:
+                    st.error(f"Retry request error: {type(exc).__name__}")
+
+        if active_job:
+            _render_job_status_summary(active_job)
 
 
 def _render_missing_notice(label: str, path: pathlib.Path, command: str) -> None:
@@ -239,6 +491,8 @@ def main() -> None:
                 finally:
                     if tmp_upload_obj is not None:
                         tmp_upload_obj.cleanup()
+
+        _render_async_processing_panel()
 
         dup_path = settings.paths.indexes_dir / "duplicate_registry.json"
         if dup_path.exists():

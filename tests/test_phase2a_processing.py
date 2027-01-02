@@ -30,6 +30,7 @@ from vaidh.db.models import Document, DocumentChunk, DocumentEntity, DocumentVer
 from vaidh.db.session import create_db_engine
 from vaidh.ingestion.ocr_engine import OCRBox, OCRPageResult
 from vaidh.storage.local import LocalFilesystemStorage
+from vaidh.worker import run_next_processing_job
 
 
 def _make_runtime(
@@ -162,35 +163,44 @@ def test_native_pdf_processing_persists_text_chunks_entities_and_status(tmp_path
         assert st_before.json()["chunk_count"] == 0
         assert st_before.json()["entity_count"] == 0
 
-        # Trigger processing
+        # Trigger asynchronous processing dispatch (returns 202 Accepted without sync extraction)
         proc_res = client.post(
             f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
             json={"language": "en", "force_ocr": False},
             headers=hdr,
         )
-        assert proc_res.status_code == 200, proc_res.text
-        body = proc_res.json()
-        assert body["processing_status"] == "completed"
-        assert body["processed_at"] is not None
-        assert body["processing_error"] is None
-        assert body["page_count"] == 2
-        assert body["chunk_count"] >= 2
-        assert body["entity_count"] >= 4
-        assert body["extraction_methods"] == ["native_pdf", "native_pdf"]
-        assert body["ocr_pages"] == []
-        assert body["idempotent_reuse"] is False
-        # Status endpoint must never leak private extracted text or internal storage keys
-        assert "Confidential-Private-Marker" not in proc_res.text
-        assert "extracted_text" not in body
-        assert "object_key" not in body
+        assert proc_res.status_code == 202, proc_res.text
+        job_body = proc_res.json()
+        assert job_body["status"] == "queued"
+        assert job_body["document_id"] == doc_id
+        assert job_body["version_id"] == ver_id
+        assert "lease_token" not in job_body
+
+        # Execute queued job in background worker
+        with app.state.session_factory() as wdb:
+            worker_res = run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="test-w-nat")
+            assert worker_res is not None and worker_res.outcome == "completed"
+            assert worker_res.status_response is not None
+            body = worker_res.status_response.model_dump()
 
         st_after = client.get(
             f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/processing",
             headers=hdr,
         )
         assert st_after.status_code == 200
-        assert st_after.json()["processing_status"] == "completed"
+        after_body = st_after.json()
+        assert after_body["processing_status"] == "completed"
+        assert after_body["processed_at"] is not None
+        assert after_body["processing_error"] is None
+        assert after_body["page_count"] == 2
+        assert after_body["chunk_count"] >= 2
+        assert after_body["entity_count"] >= 4
+        assert after_body["extraction_methods"] == ["native_pdf", "native_pdf"]
+        assert after_body["ocr_pages"] == []
+        # Status endpoint must never leak private extracted text or internal storage keys
         assert "Confidential-Private-Marker" not in st_after.text
+        assert "extracted_text" not in after_body
+        assert "object_key" not in after_body
 
     with app.state.session_factory() as db:
         ver = db.scalar(select(DocumentVersion).where(DocumentVersion.id == ver_id))
@@ -379,15 +389,23 @@ def test_real_easyocr_controlled_scan_integration(tmp_path: pathlib.Path) -> Non
             json={"language": "en", "force_ocr": False},
             headers=hdr,
         )
-        assert proc.status_code == 200, proc.text
-        data = proc.json()
-        assert data["processing_status"] == "completed"
-        assert data["ocr_pages"] == [1]
-        assert data["chunk_count"] >= 1
+        assert proc.status_code == 202, proc.text
+        with app.state.session_factory() as wdb:
+            wres = run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="test-w-ocr")
+            assert wres is not None and wres.outcome == "completed"
+        st_data = client.get(
+            f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/processing",
+            headers=hdr,
+        ).json()
+        assert st_data["processing_status"] == "completed"
+        assert st_data["ocr_pages"] == [1]
+        assert st_data["chunk_count"] >= 1
 
 
 def test_retry_after_failure_and_rollback_without_partial_persistence(tmp_path: pathlib.Path) -> None:
-    rt = _make_runtime(tmp_path)
+    from dataclasses import replace
+
+    rt = replace(_make_runtime(tmp_path), processing_job_max_attempts=1)
     app = create_app(runtime_config=rt, auto_migrate=True)
     pdf_bytes = _build_pdf(["Claim for INR 90,000 dated 01 February 2026 under Section 73."])
 
@@ -411,7 +429,13 @@ def test_retry_after_failure_and_rollback_without_partial_persistence(tmp_path: 
         )
         assert r_pending_retry.status_code == 409
 
-        # Part B: Simulate mid-Tx2 DB persistence crash after adding chunks & entities
+        # Part B: Dispatch async job, then simulate mid-Tx2 DB persistence crash in worker
+        enqueue_res = client.post(
+            f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
+            headers=hdr,
+        )
+        assert enqueue_res.status_code == 202, enqueue_res.text
+
         orig_sf = app.state.session_factory
 
         class _FailFinalCommitSession:
@@ -433,20 +457,14 @@ def test_retry_after_failure_and_rollback_without_partial_persistence(tmp_path: 
                     raise OperationalError("INSERT", {}, Exception("simulated Tx2 chunk persist failure"))
                 self._inner.commit()
 
-        def _override_db():
-            db = orig_sf()
-            try:
-                yield _FailFinalCommitSession(db)
-            finally:
-                db.close()
-
-        app.dependency_overrides[get_db] = _override_db
-        fail_res = client.post(
-            f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
-            headers=hdr,
-        )
-        assert fail_res.status_code == 500
-        app.dependency_overrides.clear()
+        with orig_sf() as raw_db:
+            wres = run_next_processing_job(
+                _FailFinalCommitSession(raw_db),
+                storage=app.state.storage_backend,
+                runtime=rt,
+                worker_id="w-fail-tx2",
+            )
+            assert wres is not None and wres.outcome == "dead_letter"
 
         with orig_sf() as db:
             ver = db.scalar(select(DocumentVersion).where(DocumentVersion.id == ver_id))
@@ -455,15 +473,25 @@ def test_retry_after_failure_and_rollback_without_partial_persistence(tmp_path: 
             assert db.scalars(select(DocumentChunk).where(DocumentChunk.document_version_id == ver_id)).all() == []
             assert db.scalars(select(DocumentEntity).where(DocumentEntity.document_version_id == ver_id)).all() == []
 
-        # Part C: Explicit retry succeeds cleanly and persists full chunks & entities with zero duplicates
+        # Part C: Explicit /process/retry dispatches linked retry job, worker succeeds with zero duplicates
         ok_res = client.post(
             f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process/retry",
             headers=hdr,
         )
-        assert ok_res.status_code == 200, ok_res.text
-        assert ok_res.json()["processing_status"] == "completed"
-        assert ok_res.json()["chunk_count"] == 1
-        assert ok_res.json()["entity_count"] >= 3
+        assert ok_res.status_code == 202, ok_res.text
+        assert ok_res.json()["parent_job_id"] == enqueue_res.json()["job_id"]
+
+        with orig_sf() as raw_db:
+            wres_ok = run_next_processing_job(raw_db, storage=app.state.storage_backend, runtime=rt, worker_id="w-retry-ok")
+            assert wres_ok is not None and wres_ok.outcome == "completed"
+
+        st_ok = client.get(
+            f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/processing",
+            headers=hdr,
+        ).json()
+        assert st_ok["processing_status"] == "completed"
+        assert st_ok["chunk_count"] == 1
+        assert st_ok["entity_count"] >= 3
 
         # Subsequent retry on already-completed version returns 409 without touching persisted data
         assert (
@@ -717,7 +745,10 @@ def test_security_isolation_rbac_csrf_staging_failed_no_entities_and_archived(tm
                 f"/api/v1/matters/{matter_a}/documents/{doc_a}/versions/{ver_a}/process",
                 headers={"X-CSRF-Token": csrf},
             )
-            assert ok_csrf.status_code == 200
+            assert ok_csrf.status_code == 202
+
+        with app.state.session_factory() as wdb:
+            assert run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="w-sec-a").outcome == "completed"
 
         # 4. Archived document preserves historical processing read & prevents new processing mutation
         assert client.post(f"/api/v1/matters/{matter_a}/documents/{doc_a}/archive", headers=hdr_a).status_code == 200
@@ -748,10 +779,13 @@ def test_security_isolation_rbac_csrf_staging_failed_no_entities_and_archived(tm
             f"/api/v1/matters/{matter_a}/documents/{d_ne}/versions/{v_ne}/process",
             headers=hdr_a,
         )
-        assert pr_ne.status_code == 200
-        assert pr_ne.json()["processing_status"] == "completed"
-        assert pr_ne.json()["chunk_count"] == 1
-        assert pr_ne.json()["entity_count"] == 0
+        assert pr_ne.status_code == 202
+        with app.state.session_factory() as wdb:
+            assert run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="w-sec-ne").outcome == "completed"
+        st_ne = client.get(f"/api/v1/matters/{matter_a}/documents/{d_ne}/versions/{v_ne}/processing", headers=hdr_a).json()
+        assert st_ne["processing_status"] == "completed"
+        assert st_ne["chunk_count"] == 1
+        assert st_ne["entity_count"] == 0
 
         # 6. Staging and failed uploads cannot be processed
         up_bad = client.post(
@@ -789,8 +823,8 @@ def test_processing_endpoint_rate_limit(tmp_path: pathlib.Path) -> None:
         )
         d_id, v_id = up.json()["document_id"], up.json()["version_id"]
 
-        assert client.post(f"/api/v1/matters/{matter_id}/documents/{d_id}/versions/{v_id}/process", headers=hdr).status_code == 200
-        assert client.post(f"/api/v1/matters/{matter_id}/documents/{d_id}/versions/{v_id}/process", headers=hdr).status_code == 200
+        assert client.post(f"/api/v1/matters/{matter_id}/documents/{d_id}/versions/{v_id}/process", headers=hdr).status_code == 202
+        assert client.post(f"/api/v1/matters/{matter_id}/documents/{d_id}/versions/{v_id}/process", headers=hdr).status_code == 409
         r3 = client.post(f"/api/v1/matters/{matter_id}/documents/{d_id}/versions/{v_id}/process", headers=hdr)
         assert r3.status_code == 429
         assert "Retry-After" in r3.headers
@@ -971,10 +1005,17 @@ def test_process_restart_crash_recovery_and_failure_cannot_clobber_active_worker
                 f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process/retry",
                 headers=hdr2,
             )
-            assert recovered.status_code == 200, recovered.text
-            assert recovered.json()["processing_status"] == "completed"
-            assert recovered.json()["chunk_count"] == 1
-            assert recovered.json()["entity_count"] >= 3
+            assert recovered.status_code == 202, recovered.text
+            with app_proc2.state.session_factory() as wdb:
+                wres_rec = run_next_processing_job(wdb, storage=app_proc2.state.storage_backend, runtime=rt, worker_id="w-restart")
+                assert wres_rec is not None and wres_rec.outcome == "completed"
+            st_rec = c2.get(
+                f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/processing",
+                headers=hdr2,
+            ).json()
+            assert st_rec["processing_status"] == "completed"
+            assert st_rec["chunk_count"] == 1
+            assert st_rec["entity_count"] >= 3
 
         with app_proc2.state.session_factory() as check_db:
             assert len(check_db.scalars(select(DocumentChunk).where(DocumentChunk.document_version_id == ver_id)).all()) == 1

@@ -1712,4 +1712,185 @@ def test_sec18_postgres_worker_queue_concurrency_fencing_and_recovery(
             engine.dispose()
 
 
+def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
+    tmp_path: pathlib.Path,
+) -> None:
+    """SEC-19: Verify live PG16 async dispatch 202, concurrent duplicate 409, isolation, manual retry, and rollback."""
+    import pymupdf
+    from sqlalchemy import select
+    from sqlalchemy.orm import sessionmaker
+
+    from vaidh.db.models import ProcessingJob
+    from vaidh.storage.base import StorageIOError
+    from vaidh.worker import run_next_processing_job
+
+    pg_url = _require_postgres_url()
+    run_migrations(pg_url, project_root=REPO_ROOT)
+
+    rt = RuntimeConfig(
+        env="test",
+        demo_mode=False,
+        database_url=pg_url,
+        session_secret="test-sec19-async-api-pg-secret-0123456789abcdef",
+        session_ttl_hours=24,
+        cookie_secure=False,
+        cors_origins=("http://localhost:8501",),
+        api_host="127.0.0.1",
+        api_port=8000,
+        processing_job_max_attempts=1,
+        processing_rate_limit_max_attempts=100,
+        storage_backend="local",
+        storage_root=tmp_path / "pg_sec19_storage",
+    )
+    app = create_app(runtime_config=rt, auto_migrate=False)
+    run_id = uuid.uuid4().hex[:10]
+    created_org_ids: list[str] = []
+
+    def _pdf(txt: str) -> bytes:
+        doc = pymupdf.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), txt)
+        out = doc.tobytes()
+        doc.close()
+        return out
+
+    try:
+        with TestClient(app) as client:
+            r_a = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"sec19-a-{run_id}@example.test",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "SEC19 User A",
+                    "organization_name": f"SEC19 Org A {run_id}",
+                },
+            )
+            assert r_a.status_code == 201, r_a.text
+            org_a = r_a.json()["organizations"][0]["id"]
+            created_org_ids.append(org_a)
+            hdr_a = {"Authorization": f"Bearer {r_a.json()['access_token']}"}
+
+            r_b = client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"sec19-b-{run_id}@example.test",
+                    "password": "StrongLegalPassword!2026",
+                    "full_name": "SEC19 User B",
+                    "organization_name": f"SEC19 Org B {run_id}",
+                },
+            )
+            assert r_b.status_code == 201, r_b.text
+            org_b = r_b.json()["organizations"][0]["id"]
+            created_org_ids.append(org_b)
+            hdr_b = {"Authorization": f"Bearer {r_b.json()['access_token']}"}
+
+            m_a = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_a, "matter_code": f"S19A-{run_id}", "title": "SEC19 Matter A"},
+                headers=hdr_a,
+            ).json()["id"]
+            m_b = client.post(
+                "/api/v1/matters",
+                json={"organization_id": org_b, "matter_code": f"S19B-{run_id}", "title": "SEC19 Matter B"},
+                headers=hdr_b,
+            ).json()["id"]
+
+            up_a = client.post(
+                f"/api/v1/matters/{m_a}/documents/upload",
+                files={"file": ("sec19.pdf", _pdf("SEC19 PG16 Contract INR 500000 dated 01 August 2026."), "application/pdf")},
+                headers=hdr_a,
+            )
+            assert up_a.status_code == 201
+            d_a, v_a = up_a.json()["document_id"], up_a.json()["version_id"]
+
+            # 1. Concurrent API dispatch of the same version across parallel HTTP requests
+            barrier = threading.Barrier(4)
+
+            def _concurrent_dispatch(_idx: int):
+                barrier.wait(timeout=10.0)
+                return client.post(
+                    f"/api/v1/matters/{m_a}/documents/{d_a}/versions/{v_a}/process",
+                    headers=hdr_a,
+                )
+
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                responses = list(pool.map(_concurrent_dispatch, range(4)))
+
+            codes = sorted(r.status_code for r in responses)
+            assert codes == [202, 409, 409, 409], f"Expected single 202 + three 409 conflicts, got {codes}"
+            job_a_id = next(r.json()["job_id"] for r in responses if r.status_code == 202)
+
+            # 2. Persistence across a separate DB session + cross-tenant job isolation
+            fresh_engine = create_db_engine(pg_url)
+            FreshSession = sessionmaker(bind=fresh_engine, autoflush=False, autocommit=False, expire_on_commit=False)
+            try:
+                with FreshSession() as fdb:
+                    row = fdb.get(ProcessingJob, job_a_id)
+                    assert row is not None and row.status == "queued" and row.organization_id == org_a
+
+                assert client.get(f"/api/v1/matters/{m_a}/processing-jobs/{job_a_id}", headers=hdr_b).status_code == 403
+                assert client.get(f"/api/v1/matters/{m_b}/processing-jobs/{job_a_id}", headers=hdr_b).status_code == 404
+
+                # 3. Drive job_a_id to dead_letter via worker, then race 4 concurrent manual retries -> single 202 child
+                class _FailPGIO:
+                    def extract_pages(self, **kwargs):
+                        raise StorageIOError("PG16 transient fault")
+
+                with FreshSession() as wdb:
+                    dlq = run_next_processing_job(
+                        wdb,
+                        storage=app.state.storage_backend,
+                        runtime=rt,
+                        worker_id="pg-sec19-w1",
+                        pdf_extractor_factory=_FailPGIO,
+                    )
+                    assert dlq is not None and dlq.job_id == job_a_id and dlq.outcome == "dead_letter"
+
+                retry_barrier = threading.Barrier(4)
+
+                def _concurrent_manual_retry(_idx: int):
+                    retry_barrier.wait(timeout=10.0)
+                    return client.post(f"/api/v1/matters/{m_a}/processing-jobs/{job_a_id}/retry", headers=hdr_a)
+
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    retry_responses = list(pool.map(_concurrent_manual_retry, range(4)))
+
+                retry_codes = sorted(r.status_code for r in retry_responses)
+                assert retry_codes == [202, 409, 409, 409], f"Expected single 202 manual retry + three 409 conflicts, got {retry_codes}"
+                retry_win = next(r.json() for r in retry_responses if r.status_code == 202)
+                retry_job_id = retry_win["job_id"]
+                assert retry_win["parent_job_id"] == job_a_id
+                assert retry_win["attempt_count"] == 0
+
+                with FreshSession() as wdb:
+                    ok = run_next_processing_job(wdb, storage=app.state.storage_backend, runtime=rt, worker_id="pg-sec19-w2")
+                    assert ok is not None and ok.job_id == retry_job_id and ok.outcome == "completed"
+
+                # 4. Rollback safety on failed dispatch (invalid language does not insert partial ProcessingJob)
+                up_bad = client.post(
+                    f"/api/v1/matters/{m_a}/documents/upload",
+                    files={"file": ("sec19_rb.pdf", _pdf("Rollback check PDF."), "application/pdf")},
+                    headers=hdr_a,
+                )
+                d_rb, v_rb = up_bad.json()["document_id"], up_bad.json()["version_id"]
+                bad_disp = client.post(
+                    f"/api/v1/matters/{m_a}/documents/{d_rb}/versions/{v_rb}/process",
+                    json={"language": "de"},
+                    headers=hdr_a,
+                )
+                assert bad_disp.status_code == 422
+                with FreshSession() as chk_db:
+                    assert chk_db.scalar(select(ProcessingJob).where(ProcessingJob.document_version_id == v_rb)) is None
+                    assert chk_db.get(ProcessingJob, job_a_id).status == "dead_letter"
+                    assert chk_db.get(ProcessingJob, retry_job_id).status == "completed"
+            finally:
+                fresh_engine.dispose()
+    finally:
+        cleanup_engine = create_db_engine(pg_url)
+        try:
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_org_ids)
+        finally:
+            cleanup_engine.dispose()
+
+
 

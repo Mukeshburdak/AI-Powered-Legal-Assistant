@@ -187,6 +187,7 @@ class ProcessDocumentVersionRequest(BaseModel):
 
     language: str = Field(default="en", pattern="^(en|hi)$")
     force_ocr: bool = False
+    priority: int = Field(default=100, ge=0, le=10000)
 
 
 class DocumentProcessingStatusResponse(BaseModel):
@@ -211,6 +212,42 @@ class DocumentProcessingStatusResponse(BaseModel):
     extraction_methods: list[str] = Field(default_factory=list)
     ocr_pages: list[int] = Field(default_factory=list)
     idempotent_reuse: bool = False
+    latest_job_id: str | None = None
+    latest_job_status: str | None = None
+
+
+class ProcessingJobResponse(BaseModel):
+    """Sanitized asynchronous processing job status (never exposes lease tokens or host paths)."""
+
+    job_id: str
+    document_id: str
+    version_id: str
+    matter_id: str
+    organization_id: str
+    parent_job_id: str | None = None
+    job_type: str
+    language: str
+    force_ocr: bool
+    status: str
+    priority: int
+    attempt_count: int
+    max_attempts: int
+    queued_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    dead_lettered_at: datetime | None = None
+    next_eligible_retry_at: datetime | None = None
+    last_error_code: str | None = None
+    last_error: str | None = None
+
+
+class ProcessingJobListResponse(BaseModel):
+    """Paginated matter-scoped processing job listing."""
+
+    items: list[ProcessingJobResponse]
+    total: int
+    limit: int
+    offset: int
 
 
 class CreateCitationRequest(BaseModel):
