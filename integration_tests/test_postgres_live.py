@@ -1416,6 +1416,7 @@ def test_sec18_postgres_worker_queue_concurrency_fencing_and_recovery(
     from datetime import datetime, timedelta, timezone
     import io
     import pymupdf
+    from sqlalchemy import select
     from sqlalchemy.orm import sessionmaker
 
     from vaidh.api.processing_service import _extract_proc_lease, renew_processing_lease
@@ -1661,17 +1662,34 @@ def test_sec18_postgres_worker_queue_concurrency_fencing_and_recovery(
             )
             assert dlq_res.outcome == "dead_letter"
 
-            # Cross-org/version parent_job_id rejected
+            # Cross-org/version parent_job_id rejected against a fresh stored pending version in org2
+            m_o2p, d_o2p, v_o2p = _seed_version(
+                fdb,
+                org_id=org2,
+                user_id=u2,
+                matter_code="O2PEND",
+                body="PG Org2 pending version for cross-org parent_job_id rejection.",
+            )
+            fdb.commit()
+
             with pytest.raises(JobParentScopeError):
                 enqueue_processing_job(
                     fdb,
                     organization_id=org2,
-                    matter_id=org2_item[0],
-                    document_id=org2_item[1],
-                    version_id=org2_item[2],
+                    matter_id=m_o2p,
+                    document_id=d_o2p,
+                    version_id=v_o2p,
                     parent_job_id=rec_job.id,
                     runtime=runtime,
                 )
+
+            v_pend_after = fdb.get(DocumentVersion, v_o2p)
+            assert v_pend_after is not None
+            assert v_pend_after.processing_status == "pending"
+            assert (
+                fdb.scalar(select(ProcessingJob).where(ProcessingJob.document_version_id == v_o2p))
+                is None
+            )
 
             retry_job = enqueue_processing_job(
                 fdb,
