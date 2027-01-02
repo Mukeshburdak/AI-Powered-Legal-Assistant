@@ -1205,8 +1205,12 @@ def test_sec15_postgres_versioning_duplicates_and_archive(tmp_path: pathlib.Path
 
 
 def test_sec16_postgres_processing_chunks_entities(tmp_path: pathlib.Path) -> None:
-    """Verify PostgreSQL Phase 2A.5 processing, idempotent reuse, chunks, and entities."""
+    """Verify PostgreSQL Phase 2B.4 async processing dispatch, worker execution, chunks, entities, and reuse guard."""
     import pymupdf
+    from sqlalchemy import select
+
+    from vaidh.db.models import DocumentChunk, DocumentEntity, ProcessingJob
+    from vaidh.worker import run_next_processing_job
 
     pg_url = _require_postgres_url()
     run_id = uuid.uuid4().hex[:10]
@@ -1269,20 +1273,76 @@ def test_sec16_postgres_processing_chunks_entities(tmp_path: pathlib.Path) -> No
 
             proc = client.post(
                 f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
-                json={"language": "en", "force_ocr": False},
+                json={"language": "en", "force_ocr": False, "priority": 0},
                 headers=hdr,
             )
-            assert proc.status_code == 200, proc.text
-            pjson = proc.json()
+            assert proc.status_code == 202, proc.text
+            job_json = proc.json()
+            job_id = job_json["job_id"]
+            assert job_json["status"] == "queued"
+
+            with app.state.session_factory() as wdb:
+                wres = run_next_processing_job(
+                    wdb,
+                    storage=app.state.storage_backend,
+                    runtime=rt,
+                    worker_id=f"pg-sec16-{run_id}",
+                )
+                assert wres is not None and wres.job_id == job_id and wres.outcome == "completed"
+                assert wres.status_response is not None
+                assert wres.status_response.chunk_count >= 1
+                assert wres.status_response.entity_count >= 3
+
+            with app.state.session_factory() as chk_db:
+                job_row = chk_db.get(ProcessingJob, job_id)
+                assert job_row is not None and job_row.status == "completed"
+                chunks = chk_db.scalars(
+                    select(DocumentChunk).where(DocumentChunk.document_version_id == ver_id)
+                ).all()
+                entities = chk_db.scalars(
+                    select(DocumentEntity).where(DocumentEntity.document_version_id == ver_id)
+                ).all()
+                assert len(chunks) == 1
+                assert len(entities) >= 3
+                assert all(
+                    c.organization_id == org_id and c.matter_id == matter_id and c.document_id == doc_id
+                    for c in chunks
+                )
+                assert all(
+                    e.organization_id == org_id and e.matter_id == matter_id and e.document_id == doc_id
+                    for e in entities
+                )
+
+            job_status_resp = client.get(
+                f"/api/v1/matters/{matter_id}/processing-jobs/{job_id}",
+                headers=hdr,
+            )
+            assert job_status_resp.status_code == 200
+            assert job_status_resp.json()["status"] == "completed"
+
+            ver_status_resp = client.get(
+                f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/processing",
+                headers=hdr,
+            )
+            assert ver_status_resp.status_code == 200
+            pjson = ver_status_resp.json()
             assert pjson["processing_status"] == "completed"
             assert pjson["chunk_count"] == 1
             assert pjson["entity_count"] >= 3
+            assert pjson["latest_job_id"] == job_id
+            assert pjson["latest_job_status"] == "completed"
 
+            # Re-dispatching an already-completed version rejects duplicate processing cleanly (409)
             again = client.post(
                 f"/api/v1/matters/{matter_id}/documents/{doc_id}/versions/{ver_id}/process",
                 headers=hdr,
             )
-            assert again.status_code == 200 and again.json()["idempotent_reuse"] is True
+            assert again.status_code == 409
+            with app.state.session_factory() as chk_db:
+                all_jobs = chk_db.scalars(
+                    select(ProcessingJob).where(ProcessingJob.document_version_id == ver_id)
+                ).all()
+                assert len(all_jobs) == 1
     finally:
         cleanup_engine = create_db_engine(pg_url)
         try:
@@ -1745,6 +1805,7 @@ def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
     app = create_app(runtime_config=rt, auto_migrate=False)
     run_id = uuid.uuid4().hex[:10]
     created_org_ids: list[str] = []
+    created_user_ids: list[str] = []
 
     def _pdf(txt: str) -> bytes:
         doc = pymupdf.open()
@@ -1759,7 +1820,7 @@ def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
             r_a = client.post(
                 "/api/v1/auth/register",
                 json={
-                    "email": f"sec19-a-{run_id}@example.test",
+                    "email": f"sec19-a-{run_id}@lex.example",
                     "password": "StrongLegalPassword!2026",
                     "full_name": "SEC19 User A",
                     "organization_name": f"SEC19 Org A {run_id}",
@@ -1768,12 +1829,13 @@ def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
             assert r_a.status_code == 201, r_a.text
             org_a = r_a.json()["organizations"][0]["id"]
             created_org_ids.append(org_a)
+            created_user_ids.append(r_a.json()["user"]["id"])
             hdr_a = {"Authorization": f"Bearer {r_a.json()['access_token']}"}
 
             r_b = client.post(
                 "/api/v1/auth/register",
                 json={
-                    "email": f"sec19-b-{run_id}@example.test",
+                    "email": f"sec19-b-{run_id}@lex.example",
                     "password": "StrongLegalPassword!2026",
                     "full_name": "SEC19 User B",
                     "organization_name": f"SEC19 Org B {run_id}",
@@ -1782,6 +1844,7 @@ def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
             assert r_b.status_code == 201, r_b.text
             org_b = r_b.json()["organizations"][0]["id"]
             created_org_ids.append(org_b)
+            created_user_ids.append(r_b.json()["user"]["id"])
             hdr_b = {"Authorization": f"Bearer {r_b.json()['access_token']}"}
 
             m_a = client.post(
@@ -1888,7 +1951,7 @@ def test_sec19_postgres_async_processing_api_concurrency_and_isolation(
     finally:
         cleanup_engine = create_db_engine(pg_url)
         try:
-            _cleanup_postgres_entities(cleanup_engine, org_ids=created_org_ids)
+            _cleanup_postgres_entities(cleanup_engine, org_ids=created_org_ids, user_ids=created_user_ids)
         finally:
             cleanup_engine.dispose()
 
